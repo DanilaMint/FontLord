@@ -1,0 +1,32 @@
+//! Точка входа FontLord: инициализация приложения и открытие главного окна.
+
+use gpui::{App, AppContext, Application, Bounds, WindowBounds, WindowOptions, size};
+use gpui::px;
+
+use fontlord_core::document::Language;
+use fontlord_ui::app::RootView;
+
+/// Размер окна при запуске.
+const WINDOW_WIDTH: f32 = 1280.0;
+const WINDOW_HEIGHT: f32 = 800.0;
+
+fn main() {
+    Application::new().run(|cx: &mut App| {
+        let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            ..Default::default()
+        };
+
+        // Ошибка открытия окна — единственный фатальный случай: без окна
+        // приложение бессмысленно, поэтому завершаемся с понятным сообщением.
+        if let Err(error) = cx.open_window(options, |_, cx| {
+            cx.new(|_| RootView::new(Language::English))
+        }) {
+            eprintln!("FontLord: не удалось открыть окно: {error}");
+            std::process::exit(1);
+        }
+
+        cx.activate(true);
+    });
+}

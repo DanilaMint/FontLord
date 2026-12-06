@@ -1,0 +1,17 @@
+[package]
+name = "fontlord-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Ядро редактора FontLord: геометрия, модель глифов, история правок"
+
+[dependencies]
+serde = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

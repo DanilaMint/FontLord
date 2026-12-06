@@ -1,0 +1,27 @@
+[package]
+name = "fontlord-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Интерфейс FontLord на GPUI: окно, меню, док, холст и панели"
+
+[dependencies]
+fontlord-core = { workspace = true }
+fontlord-format = { workspace = true }
+gpui = "=0.2.2"
+fluent-bundle = "0.16"
+fluent-langneg = "0.14"
+unic-langid = "0.9"
+rfd = "0.15"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui = { version = "=0.2.2", features = ["macos-blade"] }
+
+[dev-dependencies]
+gpui = { version = "=0.2.2", features = ["test-support"] }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

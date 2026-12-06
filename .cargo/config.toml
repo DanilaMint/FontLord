@@ -1,0 +1,11 @@
+# Локальные настройки сборки.
+#
+# На некоторых системах установлен runtime-пакет libxkbcommon, но нет
+# dev-пакета с symlink'ом libxkbcommon-x11.so, который требуется линкеру
+# gpui (X11-поддержка). Скрипт scripts/setup-native-libs.sh создаёт нужную
+# ссылку в target/native-libs, а этот файл добавляет каталог в пути линковки.
+# Если dev-пакет установлен (например, `apt install libxkbcommon-x11-dev`),
+# каталог можно удалить — сборка продолжит работать.
+
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-L", "native=target/native-libs"]

@@ -1,0 +1,24 @@
+[package]
+name = "fontlord"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "FontLord — редактор шрифтов, в котором глифы рисуются мышкой"
+
+[[bin]]
+name = "fontlord"
+path = "src/main.rs"
+
+[dependencies]
+fontlord-core = { workspace = true }
+fontlord-format = { workspace = true }
+fontlord-ui = { workspace = true }
+gpui = "=0.2.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui = { version = "=0.2.2", features = ["macos-blade"] }
+
+[lints]
+workspace = true

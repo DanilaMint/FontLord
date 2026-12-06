@@ -1,0 +1,25 @@
+[package]
+name = "fontlord-format"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Форматы FontLord: сохранение проекта, экспорт и декомпиляция шрифтов"
+
+[dependencies]
+fontlord-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+rayon = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+zip = { workspace = true }
+write-fonts = { workspace = true }
+read-fonts = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
