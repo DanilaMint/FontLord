@@ -7,7 +7,7 @@ use fontlord_ui::app::RootView;
 use fontlord_ui::dock::{DockLayout, DockRegion, PanelId};
 use fontlord_ui::menu::{MenuAction, MenuId, ToolId};
 use fontlord_ui::state::AppState;
-use gpui::{AppContext, TestAppContext, VisualTestContext};
+use gpui::{AppContext, TestAppContext, VisualTestContext, px};
 
 /// Создаёт окно с корневым видом и headless-контекстом.
 fn open_window(cx: &mut TestAppContext) -> (gpui::Entity<RootView>, &mut VisualTestContext) {
@@ -27,6 +27,34 @@ fn clicking_menu_title_opens_dropdown(cx: &mut TestAppContext) {
         .expect("заголовок меню «Файл» отрисован");
     let position = bounds.center();
     visual.simulate_click(position, gpui::Modifiers::default());
+
+    view.read_with(cx, |view: &RootView, _| {
+        assert_eq!(view.open_menu(), Some(MenuId::File));
+    });
+}
+
+#[gpui::test]
+fn dropdown_is_rendered_below_the_menu_bar(cx: &mut TestAppContext) {
+    let (view, visual) = open_window(cx);
+    visual.run_until_parked();
+
+    let bounds = visual
+        .debug_bounds("menu-File")
+        .expect("заголовок меню «Файл» отрисован");
+    visual.simulate_click(bounds.center(), gpui::Modifiers::default());
+    visual.run_until_parked();
+
+    let layer = visual
+        .debug_bounds("menu-layer")
+        .expect("слой выпадающего списка отрисован");
+    assert!(
+        layer.top() >= bounds.bottom() - px(4.0),
+        "список должен открываться под строкой меню: {layer:?} против {bounds:?}"
+    );
+    assert!(
+        f32::from(layer.size.height) > 20.0,
+        "список должен быть ненулевой высоты"
+    );
 
     view.read_with(cx, |view: &RootView, _| {
         assert_eq!(view.open_menu(), Some(MenuId::File));

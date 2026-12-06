@@ -19,6 +19,9 @@ use crate::menu::{
 use crate::state::AppState;
 use crate::theme::Theme;
 
+/// Высота полосы меню в пикселях.
+const MENU_BAR_HEIGHT: f32 = 32.0;
+
 /// Минимальная ширина области дока в долях окна.
 const MIN_REGION_RATIO: f32 = 0.12;
 /// Максимальная ширина области дока в долях окна.
@@ -36,6 +39,8 @@ pub struct RootView {
     pub open_menu: Option<MenuId>,
     /// Какой разделитель дока сейчас перетаскивают.
     drag: Option<DragRegion>,
+    /// Позиция открытого выпадающего списка по горизонтали (в окне).
+    menu_anchor: Option<f32>,
 }
 
 /// Разделитель дока, который перетаскивают.
@@ -61,6 +66,7 @@ impl RootView {
             menus,
             open_menu: None,
             drag: None,
+            menu_anchor: None,
         }
     }
 
@@ -209,6 +215,7 @@ impl RootView {
                     let language = self.state.read(cx).language;
                     self.set_language(cx, language);
                 }
+                self.open_menu = None;
             }
         }
     }
@@ -274,34 +281,18 @@ impl RootView {
                     theme.elevated
                 })
                 .cursor_pointer()
-                .on_click(move |_, _, cx| {
+                .on_click(move |event, _, cx| {
+                    let anchor = f32::from(event.position().x);
                     click_entity.update(cx, |view, _| {
                         view.open_menu = if view.open_menu == Some(menu_id) {
                             None
                         } else {
                             Some(menu_id)
                         };
+                        view.menu_anchor = Some(anchor);
                     });
                 })
                 .child(label);
-
-            let title = if is_open {
-                let select_entity = entity.clone();
-                let on_select: MenuSelectHandler = Rc::new(move |action, cx: &mut App| {
-                    select_entity.update(cx, |view, cx| {
-                        view.apply_action(action, cx);
-                    });
-                });
-                title.child(
-                    div()
-                        .absolute()
-                        .top(px(28.0))
-                        .left(px(0.0))
-                        .child(render_dropdown(&menu, &theme, on_select)),
-                )
-            } else {
-                title
-            };
 
             bar = bar.child(title);
         }
@@ -479,6 +470,36 @@ impl RootView {
         bar
     }
 
+    /// Верхний слой с открытым выпадающим списком меню.
+    ///
+    /// Список рисуется последним, поэтому не перекрывается панелями дока.
+    fn render_menu_layer(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = self.theme;
+        let Some(menu_id) = self.open_menu else {
+            return div();
+        };
+        let Some(anchor) = self.menu_anchor else {
+            return div();
+        };
+        let Some(menu) = self.menus.iter().find(|menu| menu.id == menu_id).cloned() else {
+            return div();
+        };
+
+        let entity: Entity<Self> = cx.entity();
+        let on_select: MenuSelectHandler = Rc::new(move |action, cx: &mut App| {
+            entity.update(cx, |view, cx| {
+                view.apply_action(action, cx);
+            });
+        });
+
+        div()
+            .debug_selector(|| "menu-layer".to_string())
+            .absolute()
+            .top(px(MENU_BAR_HEIGHT))
+            .left(px(anchor))
+            .child(render_dropdown(&menu, &theme, on_select))
+    }
+
     /// Обработка горячих клавиш.
     fn handle_key(&mut self, key: &str, cx: &mut Context<Self>) {
         let action = match key {
@@ -529,6 +550,7 @@ impl Render for RootView {
         let total = f32::from(width);
 
         div()
+            .relative()
             .flex()
             .flex_col()
             .size_full()
@@ -554,6 +576,7 @@ impl Render for RootView {
             .child(self.render_menu_bar(cx))
             .child(self.render_dock(window, cx))
             .child(self.render_status_bar(cx))
+            .child(self.render_menu_layer(cx))
     }
 }
 

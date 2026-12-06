@@ -369,6 +369,7 @@ pub fn render_dropdown(
                     "menu-item-{}-{index}",
                     menu_index(menu.id)
                 )))
+                .debug_selector(|| format!("menu-item-{}-{index}", menu_index(menu.id)))
                 .flex()
                 .flex_row()
                 .items_center()
