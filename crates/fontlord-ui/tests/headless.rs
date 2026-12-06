@@ -2,29 +2,39 @@
 
 use fontlord_core::document::{Language, ThemeKind};
 use fontlord_ui::app::RootView;
-use gpui::TestAppContext;
+use fontlord_ui::state::AppState;
+use gpui::{AppContext, TestAppContext};
 
 #[gpui::test]
 fn window_opens_without_panicking(cx: &mut TestAppContext) {
-    let _window = cx.add_window(|_, _| RootView::new(Language::English));
+    let _window = cx.add_window(|_, cx| {
+        let state = cx.new(|_| AppState::new());
+        RootView::new(Language::English, state)
+    });
     cx.run_until_parked();
 }
 
 #[gpui::test]
 fn menus_are_built_for_both_languages(cx: &mut TestAppContext) {
-    let _window = cx.add_window(|_, _| RootView::new(Language::Russian));
+    let _window = cx.add_window(|_, cx| {
+        let state = cx.new(|_| AppState::new());
+        RootView::new(Language::Russian, state)
+    });
     cx.run_until_parked();
 }
 
 #[gpui::test]
 fn theme_and_language_can_be_switched(cx: &mut TestAppContext) {
     let view = cx
-        .add_window_view(|_, _| RootView::new(Language::English))
+        .add_window_view(|_, cx| {
+            let state = cx.new(|_| AppState::new());
+            RootView::new(Language::English, state)
+        })
         .0;
 
-    view.update(cx, |view, _| {
-        view.set_theme(ThemeKind::Dark);
-        view.set_language(Language::Russian);
+    view.update(cx, |view, cx| {
+        view.set_theme(cx, ThemeKind::Dark);
+        view.set_language(cx, Language::Russian);
     });
 
     view.read_with(cx, |view: &RootView, _| {

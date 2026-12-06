@@ -1,15 +1,19 @@
-//! Корневой вид приложения: меню-бар и док из трёх областей.
+//! Корневой вид приложения: меню-бар, док из трёх областей и статус-бар.
+//!
+//! Дальнейшая доработка (выпадающие списки меню, сплиттеры, перетаскивание
+//! панелей, вынос в отдельное окно) — за агентом `ui-menu-dock`.
 
 use gpui::prelude::*;
 use gpui::{
-    Context, Entity, InteractiveElement, IntoElement, Render, SharedString, Window, div, px,
+    App, Context, Entity, InteractiveElement, IntoElement, Render, SharedString, Window, div, px,
 };
 
 use fontlord_core::document::{Language, ThemeKind};
 
-use crate::dock::{DockLayout, DockRegion, PanelId};
+use crate::dock::{DockLayout, DockRegion};
 use crate::l10n::Localizer;
 use crate::menu::{Menu, MenuId, build_menus};
+use crate::state::AppState;
 use crate::theme::Theme;
 
 /// Ширина панелей дока по умолчанию (в пикселях).
@@ -19,23 +23,26 @@ const RIGHT_WIDTH: f32 = 280.0;
 
 /// Корневой вид главного окна.
 pub struct RootView {
+    /// Состояние приложения (проект, инструмент, выделение).
+    pub state: Entity<AppState>,
     theme: Theme,
     localizer: Localizer,
     layout: DockLayout,
     menus: Vec<Menu>,
     /// Меню, открытое по клику в текущий момент.
-    open_menu: Option<MenuId>,
+    pub open_menu: Option<MenuId>,
 }
 
 impl RootView {
     /// Создаёт корневой вид для указанного языка интерфейса.
-    pub fn new(language: Language) -> Self {
+    pub fn new(language: Language, state: Entity<AppState>) -> Self {
         let localizer = Localizer::new(language).unwrap_or_else(|_| {
             // Перевод не должен быть причиной падения: при ошибке берём английский.
             Localizer::new(Language::English).expect("английский перевод всегда доступен")
         });
         let menus = build_menus(&localizer);
         Self {
+            state,
             theme: Theme::new(ThemeKind::System),
             localizer,
             layout: DockLayout::default(),
@@ -65,17 +72,23 @@ impl RootView {
     }
 
     /// Переключает язык интерфейса.
-    pub fn set_language(&mut self, language: Language) {
+    pub fn set_language(&mut self, cx: &mut Context<Self>, language: Language) {
         let Ok(localizer) = Localizer::new(language) else {
             return;
         };
         self.menus = build_menus(&localizer);
         self.localizer = localizer;
+        self.state.update(cx, |state, _| {
+            state.language = language;
+        });
     }
 
     /// Переключает тему оформления.
-    pub fn set_theme(&mut self, kind: ThemeKind) {
+    pub fn set_theme(&mut self, cx: &mut Context<Self>, kind: ThemeKind) {
         self.theme = Theme::new(kind);
+        self.state.update(cx, |state, _| {
+            state.theme = kind;
+        });
     }
 
     fn render_menu_bar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -108,11 +121,7 @@ impl RootView {
                     .rounded_md()
                     .text_sm()
                     .text_color(if is_open { theme.accent } else { theme.text })
-                    .bg(if is_open {
-                        theme.surface
-                    } else {
-                        theme.elevated
-                    })
+                    .bg(if is_open { theme.surface } else { theme.elevated })
                     .cursor_pointer()
                     .on_click(move |_, _, cx| {
                         click_entity.update(cx, |view, _| {
@@ -130,7 +139,13 @@ impl RootView {
         bar
     }
 
-    fn render_region(&self, region: DockRegion, width: f32) -> impl IntoElement {
+    fn render_region(
+        &mut self,
+        region: DockRegion,
+        width: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let theme = self.theme;
         let mut column = div()
             .flex()
@@ -141,29 +156,15 @@ impl RootView {
             .border_r_1()
             .border_color(theme.border);
 
-        for panel in self.layout.panels(region) {
-            column = column.child(self.render_panel(*panel));
+        let panels: Vec<_> = self.layout.panels(region).to_vec();
+        for panel in panels {
+            column = column.child(crate::panels::render_panel(panel, &self.state, window, cx));
         }
 
         column
     }
 
-    fn render_panel(&self, panel: PanelId) -> impl IntoElement {
-        let theme = self.theme;
-        let title = self.localizer.t(panel.title_key());
-
-        div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .gap_2()
-            .p_2()
-            .border_b_1()
-            .border_color(theme.border)
-            .child(div().text_sm().text_color(theme.text_muted).child(title))
-    }
-
-    fn render_dock(&self) -> impl IntoElement {
+    fn render_dock(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
 
         div()
@@ -171,20 +172,43 @@ impl RootView {
             .flex_row()
             .flex_1()
             .bg(theme.background)
-            .child(self.render_region(DockRegion::Left, LEFT_WIDTH))
-            .child(self.render_region(DockRegion::Center, CENTER_WIDTH))
-            .child(self.render_region(DockRegion::Right, RIGHT_WIDTH))
+            .child(self.render_region(DockRegion::Left, LEFT_WIDTH, window, cx))
+            .child(self.render_region(DockRegion::Center, CENTER_WIDTH, window, cx))
+            .child(self.render_region(DockRegion::Right, RIGHT_WIDTH, window, cx))
+    }
+
+    fn render_status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = self.theme;
+        let state = self.state.read(cx);
+        let tool = state.tool.active;
+        let glyph = state.current_glyph;
+
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_3()
+            .px_2()
+            .py_1()
+            .bg(theme.elevated)
+            .border_t_1()
+            .border_color(theme.border)
+            .text_sm()
+            .text_color(theme.text_muted)
+            .child(format!("{tool:?}"))
+            .child(format!("U+{:04X}", glyph as u32))
     }
 }
 
 impl Render for RootView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .flex()
             .flex_col()
             .size_full()
             .bg(self.theme.background)
             .child(self.render_menu_bar(cx))
-            .child(self.render_dock())
+            .child(self.render_dock(window, cx))
+            .child(self.render_status_bar(cx))
     }
 }

@@ -5,6 +5,7 @@ use gpui::{App, AppContext, Application, Bounds, WindowBounds, WindowOptions, si
 
 use fontlord_core::document::Language;
 use fontlord_ui::app::RootView;
+use fontlord_ui::state::AppState;
 
 /// Размер окна при запуске.
 const WINDOW_WIDTH: f32 = 1280.0;
@@ -21,7 +22,8 @@ fn main() {
         // Ошибка открытия окна — единственный фатальный случай: без окна
         // приложение бессмысленно, поэтому завершаемся с понятным сообщением.
         if let Err(error) = cx.open_window(options, |_, cx| {
-            cx.new(|_| RootView::new(Language::English))
+            let state = cx.new(|_| AppState::new());
+            cx.new(|_| RootView::new(Language::English, state))
         }) {
             eprintln!("FontLord: не удалось открыть окно: {error}");
             std::process::exit(1);

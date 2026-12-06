@@ -1,0 +1,354 @@
+//! Состояние приложения: проект, инструмент, выделение, история правок.
+//!
+//! Состояние хранится в одной `Entity<AppState>`, поэтому панели интерфейса
+//! (в том числе вынесенные в отдельные окна) работают с одними и теми же
+//! данными.
+
+use fontlord_core::document::{
+    Element, ElementId, ElementKind, Glyph, Language, Project, Settings, ThemeKind,
+};
+use fontlord_core::editing::selection::{self, Selection};
+use fontlord_core::geometry::{Path, Point};
+use fontlord_core::history::History;
+use fontlord_core::tools::{Tool, ToolState};
+
+/// Состояние приложения.
+pub struct AppState {
+    /// Текущий проект шрифта.
+    pub project: Project,
+    /// Счётчик идентификаторов элементов.
+    pub next_element_id: u64,
+    /// Активный инструмент и настройки кисти.
+    pub tool: ToolState,
+    /// Выделенные элементы текущего глифа.
+    pub selection: Selection,
+    /// Символ открытого глифа.
+    pub current_glyph: char,
+    /// Открытые вкладки глифов (в порядке открытия).
+    pub open_tabs: Vec<char>,
+    /// Точки текущего росчерка кисти.
+    pub brush_points: Vec<Point>,
+    /// Элементы, скопированные в буфер обмена.
+    pub clipboard: Vec<Element>,
+    /// История правок текущего глифа.
+    history: Option<History<Glyph>>,
+    /// Язык интерфейса.
+    pub language: Language,
+    /// Тема оформления.
+    pub theme: ThemeKind,
+    /// Текст последнего уведомления (тоста).
+    pub toast: Option<String>,
+    /// Путь к файлу проекта, если он был сохранён.
+    pub project_path: Option<std::path::PathBuf>,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AppState {
+    /// Создаёт пустое состояние с одним глифом «A».
+    pub fn new() -> Self {
+        let mut project = Project::default();
+        project.glyph_mut_or_create('A');
+        Self {
+            project,
+            next_element_id: 1,
+            tool: ToolState::default(),
+            selection: Selection::new(),
+            current_glyph: 'A',
+            open_tabs: vec!['A'],
+            brush_points: Vec::new(),
+            clipboard: Vec::new(),
+            history: None,
+            language: Language::English,
+            theme: ThemeKind::System,
+            toast: None,
+            project_path: None,
+        }
+    }
+
+    /// Текущий глиф (только чтение).
+    pub fn current_glyph(&self) -> Option<&Glyph> {
+        self.project.glyph(self.current_glyph)
+    }
+
+    /// Снимок текущего глифа (для истории правок).
+    fn current_glyph_snapshot(&self) -> Option<Glyph> {
+        self.current_glyph().cloned()
+    }
+
+    /// Открывает глиф по символу, создавая его при необходимости.
+    pub fn open_glyph(&mut self, codepoint: char) {
+        self.current_glyph = codepoint;
+        self.project.glyph_mut_or_create(codepoint);
+        if !self.open_tabs.contains(&codepoint) {
+            self.open_tabs.push(codepoint);
+        }
+        self.selection.clear();
+        self.brush_points.clear();
+        self.history = None;
+    }
+
+    /// Устанавливает активный инструмент.
+    pub fn set_tool(&mut self, tool: Tool) {
+        self.tool.active = tool;
+        self.brush_points.clear();
+    }
+
+    /// Добавляет элемент в текущий глиф и записывает его в историю.
+    pub fn add_element(&mut self, kind: ElementKind, path: Path) {
+        if path.is_empty() {
+            return;
+        }
+        let Some(before) = self.current_glyph_snapshot() else {
+            return;
+        };
+        self.push_history_snapshot(before);
+
+        let codepoint = self.current_glyph;
+        let next_id = &mut self.next_element_id;
+        let glyph = self.project.glyph_mut_or_create(codepoint);
+        if let Some(id) = glyph.add_element(kind, path, next_id) {
+            self.selection.select_only(id);
+        }
+        self.record_current_state();
+    }
+
+    /// Сохраняет снимок текущего глифа в истории (вызывать ДО изменения).
+    pub fn push_history(&mut self, glyph: &Glyph) {
+        let snapshot = glyph.clone();
+        self.push_history_snapshot(snapshot);
+    }
+
+    /// Записывает текущее состояние глифа в историю (после изменения).
+    fn record_current_state(&mut self) {
+        if let Some(snapshot) = self.current_glyph_snapshot() {
+            self.push_history_snapshot(snapshot);
+        }
+    }
+
+    /// Сохраняет готовый снимок в истории.
+    fn push_history_snapshot(&mut self, snapshot: Glyph) {
+        match &mut self.history {
+            Some(history) => history.push(snapshot),
+            None => self.history = Some(History::new(snapshot)),
+        }
+    }
+
+    /// Отменяет последнее изменение текущего глифа.
+    pub fn undo(&mut self) -> bool {
+        let Some(history) = &mut self.history else {
+            return false;
+        };
+        if !history.undo() {
+            return false;
+        }
+        let snapshot = history.current().clone();
+        self.apply_snapshot(snapshot);
+        true
+    }
+
+    /// Возвращает отменённое изменение.
+    pub fn redo(&mut self) -> bool {
+        let Some(history) = &mut self.history else {
+            return false;
+        };
+        if !history.redo() {
+            return false;
+        }
+        let snapshot = history.current().clone();
+        self.apply_snapshot(snapshot);
+        true
+    }
+
+    /// Повторяет последнее действие.
+    pub fn repeat(&mut self) -> bool {
+        let Some(history) = &mut self.history else {
+            return false;
+        };
+        if !history.repeat() {
+            return false;
+        }
+        let snapshot = history.current().clone();
+        self.apply_snapshot(snapshot);
+        true
+    }
+
+    /// Можно ли отменить последнее изменение.
+    pub fn can_undo(&self) -> bool {
+        self.history.as_ref().is_some_and(|history| history.can_undo())
+    }
+
+    /// Можно ли вернуть отменённое изменение.
+    pub fn can_redo(&self) -> bool {
+        self.history.as_ref().is_some_and(|history| history.can_redo())
+    }
+
+    /// Удаляет выделенные элементы.
+    pub fn delete_selection(&mut self) {
+        if self.selection.is_empty() {
+            return;
+        }
+        let ids = self.selection.ids().to_vec();
+        let Some(before) = self.current_glyph_snapshot() else {
+            return;
+        };
+        self.push_history_snapshot(before);
+
+        let codepoint = self.current_glyph;
+        let glyph = self.project.glyph_mut_or_create(codepoint);
+        selection::delete_elements(glyph, &ids);
+        self.selection.clear();
+        self.record_current_state();
+    }
+
+    /// Копирует выделенные элементы в буфер обмена.
+    pub fn copy_selection(&mut self) {
+        let Some(glyph) = self.current_glyph() else {
+            return;
+        };
+        self.clipboard = selection::copy_elements(glyph, self.selection.ids());
+    }
+
+    /// Вырезает выделенные элементы в буфер обмена.
+    pub fn cut_selection(&mut self) {
+        self.copy_selection();
+        self.delete_selection();
+    }
+
+    /// Вставляет элементы из буфера обмена со сдвигом на 20 единиц.
+    pub fn paste(&mut self) {
+        if self.clipboard.is_empty() {
+            return;
+        }
+        let elements = self.clipboard.clone();
+        let Some(before) = self.current_glyph_snapshot() else {
+            return;
+        };
+        self.push_history_snapshot(before);
+
+        let codepoint = self.current_glyph;
+        let next_id = &mut self.next_element_id;
+        let glyph = self.project.glyph_mut_or_create(codepoint);
+        let inserted = selection::paste_elements(glyph, elements, Point::new(20.0, 20.0), next_id);
+        self.selection.clear();
+        for id in inserted {
+            self.selection.add(id);
+        }
+        self.record_current_state();
+    }
+
+    /// Выделяет все элементы текущего глифа.
+    pub fn select_all(&mut self) {
+        if let Some(glyph) = self.current_glyph() {
+            self.selection = selection::select_all(glyph);
+        }
+    }
+
+    /// Перемещает выделенные элементы на вектор.
+    pub fn move_selection(&mut self, delta: Point) {
+        if self.selection.is_empty() || delta.length() < f32::EPSILON {
+            return;
+        }
+        let ids = self.selection.ids().to_vec();
+        let Some(before) = self.current_glyph_snapshot() else {
+            return;
+        };
+        self.push_history_snapshot(before);
+
+        let codepoint = self.current_glyph;
+        let glyph = self.project.glyph_mut_or_create(codepoint);
+        selection::move_elements(glyph, &ids, delta);
+        self.record_current_state();
+    }
+
+    /// Применяет снимок состояния к текущему глифу.
+    fn apply_snapshot(&mut self, snapshot: Glyph) {
+        let codepoint = self.current_glyph;
+        let glyph = self.project.glyph_mut_or_create(codepoint);
+        *glyph = snapshot;
+        self.selection.clear();
+    }
+
+    /// Показывает уведомление в интерфейсе.
+    pub fn notify(&mut self, message: impl Into<String>) {
+        self.toast = Some(message.into());
+    }
+
+    /// Настройки проекта, отражающие состояние интерфейса.
+    pub fn settings(&self) -> Settings {
+        Settings {
+            theme: self.theme,
+            language: self.language,
+        }
+    }
+
+    /// Следующий свободный идентификатор элемента.
+    pub fn next_id(&mut self) -> ElementId {
+        ElementId::next(&mut self.next_element_id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fontlord_core::tools::shapes::rectangle;
+
+    #[test]
+    fn new_state_has_one_glyph() {
+        let state = AppState::new();
+        assert_eq!(state.open_tabs, vec!['A']);
+        assert!(state.current_glyph().is_some());
+    }
+
+    #[test]
+    fn adding_element_adds_to_current_glyph() {
+        let mut state = AppState::new();
+        let path = rectangle(Point::new(0.0, 0.0), Point::new(100.0, 100.0));
+        state.add_element(ElementKind::Brush, path);
+        let glyph = state.current_glyph().expect("глиф есть");
+        assert_eq!(glyph.elements.len(), 1);
+        assert_eq!(state.selection.len(), 1);
+    }
+
+    #[test]
+    fn undo_and_redo_restore_glyph_state() {
+        let mut state = AppState::new();
+        let path = rectangle(Point::new(0.0, 0.0), Point::new(100.0, 100.0));
+        state.add_element(ElementKind::Brush, path);
+        assert_eq!(state.current_glyph().expect("глиф").elements.len(), 1);
+        assert!(state.undo());
+        assert_eq!(state.current_glyph().expect("глиф").elements.len(), 0);
+        assert!(state.redo());
+        assert_eq!(state.current_glyph().expect("глиф").elements.len(), 1);
+    }
+
+    #[test]
+    fn copy_and_paste_duplicate_elements() {
+        let mut state = AppState::new();
+        let path = rectangle(Point::new(0.0, 0.0), Point::new(100.0, 100.0));
+        state.add_element(ElementKind::Brush, path);
+        state.copy_selection();
+        state.paste();
+        assert_eq!(state.current_glyph().expect("глиф").elements.len(), 2);
+    }
+
+    #[test]
+    fn delete_removes_selected_elements() {
+        let mut state = AppState::new();
+        let path = rectangle(Point::new(0.0, 0.0), Point::new(100.0, 100.0));
+        state.add_element(ElementKind::Brush, path);
+        state.delete_selection();
+        assert_eq!(state.current_glyph().expect("глиф").elements.len(), 0);
+    }
+
+    #[test]
+    fn empty_path_is_not_added() {
+        let mut state = AppState::new();
+        state.add_element(ElementKind::Brush, Path::new());
+        assert_eq!(state.current_glyph().expect("глиф").elements.len(), 0);
+    }
+}
