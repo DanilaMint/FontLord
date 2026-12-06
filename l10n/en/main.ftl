@@ -78,3 +78,13 @@ license-applicable-law = Applicable law is defined in the LICENSE file.
 license-disclaimer = This text is a project document and is not a legal advice.
 license-docs-link = FontLord docs
 license-third-party-file = See THIRD_PARTY_LICENSES.md for the list of third-party licenses.
+
+brush-width = Brush width
+brush-smoothing = Brush smoothing
+glyph-search-placeholder = Search: symbol, code (0041) or block
+preview-text-placeholder = Text to preview
+preview-size-placeholder = Size in points
+ligature-sequence-placeholder = Sequence (for example fi)
+ligature-create = Create
+ligature-delete = Delete
+ligature-empty = No ligatures yet

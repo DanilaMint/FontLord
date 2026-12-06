@@ -78,3 +78,13 @@ license-applicable-law = Применимое право указано в фа�
 license-disclaimer = Этот текст — проектный документ, а не юридическая консультация.
 license-docs-link = FontLord docs
 license-third-party-file = Список лицензий сторонних компонентов — в файле THIRD_PARTY_LICENSES.md.
+
+brush-width = Ширина кисти
+brush-smoothing = Сглаживание кисти
+glyph-search-placeholder = Поиск: символ, код (0041) или блок
+preview-text-placeholder = Текст для превью
+preview-size-placeholder = Размер в пунктах
+ligature-sequence-placeholder = Последовательность (например fi)
+ligature-create = Создать
+ligature-delete = Удалить
+ligature-empty = Лигатур пока нет

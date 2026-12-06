@@ -11,6 +11,10 @@ use fontlord_core::editing::selection::{self, Selection};
 use fontlord_core::geometry::{Path, Point};
 use fontlord_core::history::History;
 use fontlord_core::tools::{Tool, ToolState};
+use gpui::FocusHandle;
+
+/// Масштаб холста по умолчанию (пикселей на единицу шрифта).
+const DEFAULT_ZOOM: f32 = 0.4;
 
 /// Состояние приложения.
 pub struct AppState {
@@ -40,6 +44,40 @@ pub struct AppState {
     pub toast: Option<String>,
     /// Путь к файлу проекта, если он был сохранён.
     pub project_path: Option<std::path::PathBuf>,
+    /// Текст поиска глифа (панель выбора глифа).
+    pub glyph_search: String,
+    /// Открыт ли список блоков Unicode.
+    pub glyph_blocks_open: bool,
+    /// Индекс выбранного блока Unicode в таблице блоков.
+    pub glyph_block: usize,
+    /// Текст строки превью.
+    pub preview_text: String,
+    /// Размер превью в пунктах (текст поля ввода).
+    pub preview_size: String,
+    /// Ширина кисти (текст поля ввода).
+    pub brush_width: String,
+    /// Сглаживание кисти (текст поля ввода).
+    pub brush_smoothing: String,
+    /// Последовательность символов новой лигатуры.
+    pub ligature_sequence: String,
+    /// Индекс выбранной лигатуры в списке проекта.
+    pub selected_ligature: Option<usize>,
+    /// Фокус поля поиска глифа.
+    pub glyph_search_focus: Option<FocusHandle>,
+    /// Фокус поля текста превью.
+    pub preview_text_focus: Option<FocusHandle>,
+    /// Фокус поля размера превью.
+    pub preview_size_focus: Option<FocusHandle>,
+    /// Фокус поля ширины кисти.
+    pub brush_width_focus: Option<FocusHandle>,
+    /// Фокус поля сглаживания кисти.
+    pub brush_smoothing_focus: Option<FocusHandle>,
+    /// Фокус поля последовательности лигатуры.
+    pub ligature_sequence_focus: Option<FocusHandle>,
+    /// Масштаб холста: пикселей на единицу шрифта.
+    pub zoom: f32,
+    /// Смещение вида холста в единицах шрифта (левый нижний угол холста).
+    pub pan: Point,
 }
 
 impl Default for AppState {
@@ -67,6 +105,23 @@ impl AppState {
             theme: ThemeKind::System,
             toast: None,
             project_path: None,
+            glyph_search: String::new(),
+            glyph_blocks_open: false,
+            glyph_block: 0,
+            preview_text: "Hamburgefonstiv".to_string(),
+            preview_size: "24".to_string(),
+            brush_width: "40".to_string(),
+            brush_smoothing: "2".to_string(),
+            ligature_sequence: String::new(),
+            selected_ligature: None,
+            glyph_search_focus: None,
+            preview_text_focus: None,
+            preview_size_focus: None,
+            brush_width_focus: None,
+            brush_smoothing_focus: None,
+            ligature_sequence_focus: None,
+            zoom: DEFAULT_ZOOM,
+            pan: Point::new(0.0, 0.0),
         }
     }
 
@@ -179,12 +234,16 @@ impl AppState {
 
     /// Можно ли отменить последнее изменение.
     pub fn can_undo(&self) -> bool {
-        self.history.as_ref().is_some_and(|history| history.can_undo())
+        self.history
+            .as_ref()
+            .is_some_and(|history| history.can_undo())
     }
 
     /// Можно ли вернуть отменённое изменение.
     pub fn can_redo(&self) -> bool {
-        self.history.as_ref().is_some_and(|history| history.can_redo())
+        self.history
+            .as_ref()
+            .is_some_and(|history| history.can_redo())
     }
 
     /// Удаляет выделенные элементы.
