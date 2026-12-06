@@ -1,7 +1,7 @@
 //! Headless-тесты панелей интерфейса: отрисовка, выбор инструмента, поиск глифа.
 
 use fontlord_ui::dock::PanelId;
-use fontlord_ui::panels::glyph_picker::{find_block, search_symbol, UNICODE_BLOCKS};
+use fontlord_ui::panels::glyph_picker::{UNICODE_BLOCKS, find_block, search_symbol};
 use fontlord_ui::state::AppState;
 use gpui::prelude::*;
 use gpui::{Context, Entity, IntoElement, Render, TestAppContext, VisualTestContext};

@@ -28,10 +28,26 @@ fn ttf_import_reads_glyphs_and_metrics() {
     assert_eq!(glyph.elements[0].kind, ElementKind::Imported);
 
     let bounds = glyph.elements[0].path.bounds().expect("границы");
-    assert!((bounds.min.x - 0.0).abs() < 0.01, "min.x = {}", bounds.min.x);
-    assert!((bounds.min.y - 0.0).abs() < 0.01, "min.y = {}", bounds.min.y);
-    assert!((bounds.max.x - 500.0).abs() < 0.01, "max.x = {}", bounds.max.x);
-    assert!((bounds.max.y - 700.0).abs() < 0.01, "max.y = {}", bounds.max.y);
+    assert!(
+        (bounds.min.x - 0.0).abs() < 0.01,
+        "min.x = {}",
+        bounds.min.x
+    );
+    assert!(
+        (bounds.min.y - 0.0).abs() < 0.01,
+        "min.y = {}",
+        bounds.min.y
+    );
+    assert!(
+        (bounds.max.x - 500.0).abs() < 0.01,
+        "max.x = {}",
+        bounds.max.x
+    );
+    assert!(
+        (bounds.max.y - 700.0).abs() < 0.01,
+        "max.y = {}",
+        bounds.max.y
+    );
 }
 
 /// Проверяет, что идентификаторы элементов идут подряд с единицы.
@@ -139,8 +155,16 @@ fn woff2_import_with_transformed_glyf() {
         .and_then(|glyph| glyph.elements.first())
         .and_then(|element| element.path.bounds())
         .expect("границы прямоугольника");
-    assert!((rectangle.max.x - 500.0).abs() < 0.01, "max.x = {}", rectangle.max.x);
-    assert!((rectangle.max.y - 700.0).abs() < 0.01, "max.y = {}", rectangle.max.y);
+    assert!(
+        (rectangle.max.x - 500.0).abs() < 0.01,
+        "max.x = {}",
+        rectangle.max.x
+    );
+    assert!(
+        (rectangle.max.y - 700.0).abs() < 0.01,
+        "max.y = {}",
+        rectangle.max.y
+    );
 
     let triangle = from_woff2
         .glyph('B')
@@ -148,8 +172,16 @@ fn woff2_import_with_transformed_glyf() {
         .and_then(|element| element.path.bounds())
         .expect("границы треугольника");
     // Нижняя точка контура — внекривая, поэтому кривая опускается до -75.
-    assert!((triangle.min.y + 75.0).abs() < 0.01, "min.y = {}", triangle.min.y);
-    assert!((triangle.max.x - 600.0).abs() < 0.01, "max.x = {}", triangle.max.x);
+    assert!(
+        (triangle.min.y + 75.0).abs() < 0.01,
+        "min.y = {}",
+        triangle.min.y
+    );
+    assert!(
+        (triangle.max.x - 600.0).abs() < 0.01,
+        "max.x = {}",
+        triangle.max.x
+    );
 }
 
 /// Проверяет импорт контейнера EOT.
@@ -166,7 +198,9 @@ fn eot_import_matches_ttf() {
 /// Проверяет, что повреждённые данные дают ошибку, а не панику.
 #[test]
 fn broken_data_returns_error() {
-    let garbage = [0x00u8, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B];
+    let garbage = [
+        0x00u8, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B,
+    ];
     for format in [
         DecompileFormat::TrueType,
         DecompileFormat::OpenType,
@@ -210,7 +244,8 @@ fn import_from_file_works() {
     let path = directory.path().join("test.ttf");
     std::fs::write(&path, &sfnt).expect("запись файла");
 
-    let project = decompile_font_from_file(&path, DecompileFormat::TrueType).expect("импорт из файла");
+    let project =
+        decompile_font_from_file(&path, DecompileFormat::TrueType).expect("импорт из файла");
     assert_eq!(project.glyphs.len(), 2);
 }
 
@@ -222,7 +257,10 @@ fn eot_v1_import_matches_ttf() {
 
     let project = decompile_font(&eot, DecompileFormat::Eot).expect("импорт EOT 1.0");
     assert_eq!(project.glyphs.len(), 2);
-    assert_eq!(project.glyph('A').map(|glyph| glyph.advance_width), Some(600));
+    assert_eq!(
+        project.glyph('A').map(|glyph| glyph.advance_width),
+        Some(600)
+    );
 }
 
 /// Проверяет импорт системного шрифта, если он есть в системе.
@@ -332,14 +370,14 @@ fn project_with_glyphs(count: usize) -> Project {
 
         let x = (index % 16) as f32 * 40.0;
         let mut rectangle = Contour::new(Point::new(x, 0.0));
-        rectangle.segments.push(Segment::Line(Point::new(x + 20.0, 0.0)));
         rectangle
             .segments
-            .push(Segment::Cubic(
-                Point::new(x + 30.0, 20.0),
-                Point::new(x + 10.0, 40.0),
-                Point::new(x + 20.0, 60.0),
-            ));
+            .push(Segment::Line(Point::new(x + 20.0, 0.0)));
+        rectangle.segments.push(Segment::Cubic(
+            Point::new(x + 30.0, 20.0),
+            Point::new(x + 10.0, 40.0),
+            Point::new(x + 20.0, 60.0),
+        ));
         rectangle.segments.push(Segment::Line(Point::new(x, 60.0)));
         rectangle.closed = true;
 
@@ -389,7 +427,11 @@ fn assert_projects_eq(a: &Project, b: &Project) {
         assert_eq!(glyph_a.codepoint, glyph_b.codepoint, "код символа");
         assert_eq!(glyph_a.name, glyph_b.name, "имя глифа");
         assert_eq!(glyph_a.advance_width, glyph_b.advance_width, "ширина глифа");
-        assert_eq!(glyph_a.elements.len(), glyph_b.elements.len(), "число элементов");
+        assert_eq!(
+            glyph_a.elements.len(),
+            glyph_b.elements.len(),
+            "число элементов"
+        );
         for (element_a, element_b) in glyph_a.elements.iter().zip(glyph_b.elements.iter()) {
             assert_eq!(element_a.id, element_b.id, "идентификатор элемента");
             assert_eq!(element_a.kind, element_b.kind, "тип элемента");
@@ -398,8 +440,11 @@ fn assert_projects_eq(a: &Project, b: &Project) {
                 element_b.path.contours.len(),
                 "число контуров"
             );
-            for (contour_a, contour_b) in
-                element_a.path.contours.iter().zip(element_b.path.contours.iter())
+            for (contour_a, contour_b) in element_a
+                .path
+                .contours
+                .iter()
+                .zip(element_b.path.contours.iter())
             {
                 assert_eq!(contour_a.closed, contour_b.closed, "замкнутость контура");
                 assert_point_eq(contour_a.start, contour_b.start);
@@ -427,8 +472,9 @@ fn parallel_import_matches_sequential() {
     let project = project_with_glyphs(100);
     let bytes = export_project(&project, ExportFormat::TrueType).expect("экспорт в TTF");
 
-    let sequential = decompile_font_with_mode(&bytes, DecompileFormat::TrueType, ImportMode::Sequential)
-        .expect("последовательный импорт");
+    let sequential =
+        decompile_font_with_mode(&bytes, DecompileFormat::TrueType, ImportMode::Sequential)
+            .expect("последовательный импорт");
     let parallel =
         decompile_font_with_mode(&bytes, DecompileFormat::TrueType, ImportMode::Parallel)
             .expect("параллельный импорт");
@@ -461,8 +507,9 @@ fn import_keeps_glyph_and_element_order() {
 
     let project = project_with_glyphs(100);
     let bytes = export_project(&project, ExportFormat::TrueType).expect("экспорт в TTF");
-    let imported = decompile_font_with_mode(&bytes, DecompileFormat::TrueType, ImportMode::Parallel)
-        .expect("импорт");
+    let imported =
+        decompile_font_with_mode(&bytes, DecompileFormat::TrueType, ImportMode::Parallel)
+            .expect("импорт");
 
     let codepoints: Vec<u32> = imported
         .glyphs

@@ -4,11 +4,11 @@
 //! помещается в панель, поэтому здесь только набор распространённых диапазонов.
 
 use gpui::{
-    div, px, App, Entity, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, Window,
+    App, Entity, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, px,
 };
 
-use crate::panels::{t, text_field, FieldSetter, FieldSpec};
+use crate::panels::{FieldSetter, FieldSpec, t, text_field};
 use crate::state::AppState;
 use crate::theme::Theme;
 

@@ -11,10 +11,10 @@
 //! поэтому некоторые редакторы (например, Adobe) не смогут его открыть.
 //! Для полноценного CFF-экспорта потребуется отдельный writer таблицы `CFF `.
 
+use super::ExportError;
 use super::plan::FontPlan;
 use super::sfnt;
 use super::ttf;
-use super::ExportError;
 
 /// Сигнатура OpenType-контейнера.
 const OTTO_FLAVOR: [u8; 4] = *b"OTTO";
@@ -53,7 +53,9 @@ fn recompute_checksum(bytes: &mut [u8]) -> Result<(), ExportError> {
 /// Смещение таблицы `head` в файле шрифта.
 fn head_table_offset(bytes: &[u8]) -> Result<usize, ExportError> {
     if bytes.len() < 12 {
-        return Err(ExportError::Font("файл шрифта слишком короткий".to_string()));
+        return Err(ExportError::Font(
+            "файл шрифта слишком короткий".to_string(),
+        ));
     }
     let num_tables = u16::from_be_bytes([bytes[4], bytes[5]]) as usize;
     for index in 0..num_tables {

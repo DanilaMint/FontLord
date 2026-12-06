@@ -42,7 +42,9 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Vec<u8>, DecompileError> {
         }
     }
     if font_data.len() < 12 {
-        return Err(DecompileError::invalid_font("вложенный шрифт слишком короткий"));
+        return Err(DecompileError::invalid_font(
+            "вложенный шрифт слишком короткий",
+        ));
     }
     Ok(font_data)
 }
@@ -64,7 +66,9 @@ fn parse_header(bytes: &[u8]) -> Result<Header, DecompileError> {
     let version = read_u32(bytes, 8);
     let flags = read_u32(bytes, 12);
     if read_u16(bytes, 34) != MAGIC_NUMBER {
-        return Err(DecompileError::invalid_font("неверное магическое число EOT"));
+        return Err(DecompileError::invalid_font(
+            "неверное магическое число EOT",
+        ));
     }
     if !matches!(version, 0x0001_0000 | 0x0002_0001 | 0x0002_0002) {
         return Err(parse(format!("неизвестная версия EOT {version:#010x}")));

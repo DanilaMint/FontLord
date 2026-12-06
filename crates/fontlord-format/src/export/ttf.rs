@@ -6,10 +6,10 @@
 
 use write_fonts::FontBuilder;
 
+use super::ExportError;
 use super::gsub;
 use super::plan::FontPlan;
 use super::tables;
-use super::ExportError;
 
 /// Собирает файл шрифта TrueType.
 pub fn build_ttf(plan: &FontPlan) -> Result<Vec<u8>, ExportError> {

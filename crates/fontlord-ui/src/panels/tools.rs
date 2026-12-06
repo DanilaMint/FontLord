@@ -2,11 +2,11 @@
 
 use fontlord_core::tools::Tool;
 use gpui::{
-    div, px, App, Entity, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, Window,
+    App, Entity, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, px,
 };
 
-use crate::panels::{t, text_field, FieldSpec};
+use crate::panels::{FieldSpec, t, text_field};
 use crate::state::AppState;
 use crate::theme::Theme;
 

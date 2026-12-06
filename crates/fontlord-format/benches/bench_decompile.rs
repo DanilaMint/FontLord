@@ -16,17 +16,14 @@ const GLYPH_COUNTS: [usize; 2] = [500, 3_000];
 fn bench_decompile(criterion: &mut Criterion) {
     for glyph_count in GLYPH_COUNTS {
         let project = common::project(glyph_count);
-        let bytes = export_project(&project, ExportFormat::TrueType).expect("экспорт в TTF выполнен");
+        let bytes =
+            export_project(&project, ExportFormat::TrueType).expect("экспорт в TTF выполнен");
 
         let mut group = criterion.benchmark_group(format!("decompile_{glyph_count}"));
         group.throughput(Throughput::Bytes(bytes.len() as u64));
         group.bench_function("sequential", |bencher| {
             bencher.iter(|| {
-                decompile_font_with_mode(
-                    &bytes,
-                    DecompileFormat::TrueType,
-                    ImportMode::Sequential,
-                )
+                decompile_font_with_mode(&bytes, DecompileFormat::TrueType, ImportMode::Sequential)
             });
         });
         group.bench_function("parallel", |bencher| {

@@ -2,10 +2,10 @@
 
 use std::io::Write;
 
-use flate2::write::ZlibEncoder;
 use flate2::Compression;
+use flate2::write::ZlibEncoder;
 
-use super::{checksum, Bbox, Point, Table};
+use super::{Bbox, Point, Table, checksum};
 
 /// Индекс тега `glyf` в списке известных тегов WOFF2.
 const KNOWN_GLYF: u8 = 10;
@@ -190,14 +190,18 @@ fn encode_triplets(points: &[Point], flags: &mut Vec<u8>, triplets: &mut Vec<u8>
             triplets.push((abs_x & 0xff) as u8);
         } else if abs_x < 65 && abs_y < 65 {
             flags.push(
-                on_curve_bit + 20 + ((abs_x - 1) & 0x30) as u8
+                on_curve_bit
+                    + 20
+                    + ((abs_x - 1) & 0x30) as u8
                     + (((abs_y - 1) & 0x30) >> 2) as u8
                     + signs,
             );
             triplets.push(((((abs_x - 1) & 0xf) << 4) | ((abs_y - 1) & 0xf)) as u8);
         } else if abs_x < 769 && abs_y < 769 {
             flags.push(
-                on_curve_bit + 84 + 12 * (((abs_x - 1) & 0x300) >> 8) as u8
+                on_curve_bit
+                    + 84
+                    + 12 * (((abs_x - 1) & 0x300) >> 8) as u8
                     + (((abs_y - 1) & 0x300) >> 6) as u8
                     + signs,
             );
@@ -301,7 +305,12 @@ pub fn build_eot_version(sfnt: &[u8], version: u32) -> Vec<u8> {
     for _ in 0..4 {
         push_u32_le(&mut file, 0);
     }
-    for name in ["FontLord Test", "Regular", "Version 1.000", "FontLord Test Regular"] {
+    for name in [
+        "FontLord Test",
+        "Regular",
+        "Version 1.000",
+        "FontLord Test Regular",
+    ] {
         push_u16_le(&mut file, 0);
         push_u16_le(&mut file, (name.len() * 2) as u16);
         for unit in name.encode_utf16() {

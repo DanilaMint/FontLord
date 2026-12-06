@@ -1,25 +1,28 @@
 //! Корневой вид приложения: меню-бар, док из трёх областей и статус-бар.
-//!
-//! Дальнейшая доработка (выпадающие списки меню, сплиттеры, перетаскивание
-//! панелей, вынос в отдельное окно) — за агентом `ui-menu-dock`.
+
+use std::rc::Rc;
 
 use gpui::prelude::*;
 use gpui::{
-    App, Context, Entity, InteractiveElement, IntoElement, Render, SharedString, Window, div, px,
+    App, Context, CursorStyle, Entity, InteractiveElement, IntoElement, Render, SharedString,
+    Window, div, px,
 };
 
 use fontlord_core::document::{Language, ThemeKind};
 
-use crate::dock::{DockLayout, DockRegion};
+use crate::commands::{self, CommandOutcome};
+use crate::dock::{DockLayout, DockRegion, PanelId};
 use crate::l10n::Localizer;
-use crate::menu::{Menu, MenuId, build_menus};
+use crate::menu::{
+    Menu, MenuAction, MenuId, MenuSelectHandler, ToolId, build_menus, render_dropdown,
+};
 use crate::state::AppState;
 use crate::theme::Theme;
 
-/// Ширина панелей дока по умолчанию (в пикселях).
-const LEFT_WIDTH: f32 = 240.0;
-const CENTER_WIDTH: f32 = 520.0;
-const RIGHT_WIDTH: f32 = 280.0;
+/// Минимальная ширина области дока в долях окна.
+const MIN_REGION_RATIO: f32 = 0.12;
+/// Максимальная ширина области дока в долях окна.
+const MAX_REGION_RATIO: f32 = 0.6;
 
 /// Корневой вид главного окна.
 pub struct RootView {
@@ -31,6 +34,15 @@ pub struct RootView {
     menus: Vec<Menu>,
     /// Меню, открытое по клику в текущий момент.
     pub open_menu: Option<MenuId>,
+    /// Какой разделитель дока сейчас перетаскивают.
+    drag: Option<DragRegion>,
+}
+
+/// Разделитель дока, который перетаскивают.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DragRegion {
+    Left,
+    Right,
 }
 
 impl RootView {
@@ -48,6 +60,7 @@ impl RootView {
             layout: DockLayout::default(),
             menus,
             open_menu: None,
+            drag: None,
         }
     }
 
@@ -91,6 +104,122 @@ impl RootView {
         });
     }
 
+    /// Выполняет действие меню.
+    pub fn apply_action(&mut self, action: MenuAction, cx: &mut Context<Self>) {
+        match action {
+            MenuAction::NewProject => {
+                let fresh = cx.new(|_| AppState::new());
+                self.state = fresh;
+                self.layout = DockLayout::default();
+                self.open_menu = None;
+            }
+            MenuAction::OpenProject => {
+                if let Some(path) = commands::pick_open_path("flproj") {
+                    match commands::load_project_from_file(&path) {
+                        Ok(project) => {
+                            let loaded = cx.new(|_| AppState::new());
+                            loaded.update(cx, |state, _| {
+                                state.project = project;
+                                state.project_path = Some(path);
+                            });
+                            self.state = loaded;
+                            self.open_menu = None;
+                        }
+                        Err(message) => self.notify(cx, message),
+                    }
+                }
+            }
+            MenuAction::Save | MenuAction::SaveAs => {
+                let name = self.state.read(cx).project.name.clone();
+                let path = self
+                    .state
+                    .read(cx)
+                    .project_path
+                    .clone()
+                    .filter(|_| matches!(action, MenuAction::Save))
+                    .or_else(|| commands::pick_save_path(&format!("{name}.flproj"), "flproj"));
+                if let Some(path) = path {
+                    let project = self.state.read(cx).project.clone();
+                    match commands::save_project_to_file(&project, &path) {
+                        Ok(()) => {
+                            self.state.update(cx, |state, _| {
+                                state.project_path = Some(path);
+                            });
+                            self.open_menu = None;
+                        }
+                        Err(message) => self.notify(cx, message),
+                    }
+                }
+            }
+            MenuAction::Close => {
+                let fresh = cx.new(|_| AppState::new());
+                self.state = fresh;
+                self.open_menu = None;
+            }
+            MenuAction::Export(format) => {
+                let name = self.state.read(cx).project.name.clone();
+                let extension = format.extension();
+                if let Some(path) =
+                    commands::pick_save_path(&format!("{name}.{extension}"), extension)
+                {
+                    let project = self.state.read(cx).project.clone();
+                    match commands::export_to_file(&project, format, &path) {
+                        Ok(()) => self.open_menu = None,
+                        Err(message) => self.notify(cx, message),
+                    }
+                }
+            }
+            MenuAction::Decompile(format) => {
+                let extension = match format {
+                    crate::menu::DecompileFormat::TrueType => "ttf",
+                    crate::menu::DecompileFormat::OpenType => "otf",
+                    crate::menu::DecompileFormat::Woff => "woff",
+                    crate::menu::DecompileFormat::Woff2 => "woff2",
+                    crate::menu::DecompileFormat::Eot => "eot",
+                };
+                if let Some(path) = commands::pick_open_path(extension) {
+                    match commands::decompile_file(&path, format) {
+                        Ok(project) => {
+                            let loaded = cx.new(|_| AppState::new());
+                            loaded.update(cx, |state, _| {
+                                state.project = project;
+                            });
+                            self.state = loaded;
+                            self.open_menu = None;
+                        }
+                        Err(message) => self.notify(cx, message),
+                    }
+                }
+            }
+            MenuAction::OpenDocs => {
+                let url = "https://github.com/fontlord/fontlord";
+                self.notify(cx, format!("Документация: {url}"));
+            }
+            MenuAction::About => {
+                let version = env!("CARGO_PKG_VERSION");
+                self.notify(cx, format!("FontLord {version}"));
+            }
+            MenuAction::License => {
+                let message = self.localizer.t("license-summary");
+                self.notify(cx, message);
+            }
+            other => {
+                let outcome = commands::apply_local_command(&self.state, other, cx);
+                if outcome == CommandOutcome::MenuNeedsRebuild {
+                    let language = self.state.read(cx).language;
+                    self.set_language(cx, language);
+                }
+            }
+        }
+    }
+
+    /// Показывает уведомление в статус-баре.
+    fn notify(&mut self, cx: &mut Context<Self>, message: String) {
+        self.state.update(cx, |state, _| {
+            state.notify(message);
+        });
+    }
+
     fn render_menu_bar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
         let open_menu = self.open_menu;
@@ -107,33 +236,57 @@ impl RootView {
             .border_b_1()
             .border_color(theme.border);
 
-        for menu in &self.menus {
+        for menu in self.menus.clone() {
             let menu_id = menu.id;
             let is_open = open_menu == Some(menu_id);
             let label = menu.title.clone();
             let click_entity = entity.clone();
 
-            bar = bar.child(
-                div()
-                    .id(SharedString::from(format!("menu-{menu_id:?}")))
-                    .px_2()
-                    .py_1()
-                    .rounded_md()
-                    .text_sm()
-                    .text_color(if is_open { theme.accent } else { theme.text })
-                    .bg(if is_open { theme.surface } else { theme.elevated })
-                    .cursor_pointer()
-                    .on_click(move |_, _, cx| {
-                        click_entity.update(cx, |view, _| {
-                            view.open_menu = if view.open_menu == Some(menu_id) {
-                                None
-                            } else {
-                                Some(menu_id)
-                            };
-                        });
-                    })
-                    .child(label),
-            );
+            let title = div()
+                .id(SharedString::from(format!("menu-{:?}", menu_id)))
+                .debug_selector(|| format!("menu-{menu_id:?}"))
+                .relative()
+                .px_2()
+                .py_1()
+                .rounded_md()
+                .text_sm()
+                .text_color(if is_open { theme.accent } else { theme.text })
+                .bg(if is_open {
+                    theme.surface
+                } else {
+                    theme.elevated
+                })
+                .cursor_pointer()
+                .on_click(move |_, _, cx| {
+                    click_entity.update(cx, |view, _| {
+                        view.open_menu = if view.open_menu == Some(menu_id) {
+                            None
+                        } else {
+                            Some(menu_id)
+                        };
+                    });
+                })
+                .child(label);
+
+            let title = if is_open {
+                let select_entity = entity.clone();
+                let on_select: MenuSelectHandler = Rc::new(move |action, cx: &mut App| {
+                    select_entity.update(cx, |view, cx| {
+                        view.apply_action(action, cx);
+                    });
+                });
+                title.child(
+                    div()
+                        .absolute()
+                        .top(px(28.0))
+                        .left(px(0.0))
+                        .child(render_dropdown(&menu, &theme, on_select)),
+                )
+            } else {
+                title
+            };
+
+            bar = bar.child(title);
         }
 
         bar
@@ -152,29 +305,111 @@ impl RootView {
             .flex_col()
             .w(px(width))
             .h_full()
-            .bg(theme.surface)
-            .border_r_1()
-            .border_color(theme.border);
+            .bg(theme.surface);
 
         let panels: Vec<_> = self.layout.panels(region).to_vec();
         for panel in panels {
-            column = column.child(crate::panels::render_panel(panel, &self.state, window, cx));
+            column = column.child(self.render_panel(panel, window, cx));
         }
 
         column
     }
 
+    fn render_panel(
+        &mut self,
+        panel: PanelId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let theme = self.theme;
+        let title = self.localizer.t(panel.title_key());
+        let state = self.state.clone();
+        let float_state = self.state.clone();
+
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .gap_2()
+            .p_2()
+            .border_b_1()
+            .border_color(theme.border)
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .text_sm()
+                    .text_color(theme.text_muted)
+                    .child(title)
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("panel-float-{:?}", panel)))
+                            .px_2()
+                            .rounded_sm()
+                            .cursor_pointer()
+                            .hover(|style| style.bg(theme.elevated))
+                            .on_click(move |_, window, cx| {
+                                open_panel_window(panel, float_state.clone(), window, cx);
+                            })
+                            .child("⇱"),
+                    ),
+            )
+            .child(crate::panels::render_panel(panel, &state, window, cx))
+    }
+
+    fn render_splitter(
+        &mut self,
+        region: DragRegion,
+        cursor: CursorStyle,
+        entity: Entity<Self>,
+    ) -> impl IntoElement {
+        let theme = self.theme;
+        let id = match region {
+            DragRegion::Left => "splitter-left",
+            DragRegion::Right => "splitter-right",
+        };
+        div()
+            .id(SharedString::from(id))
+            .w(px(4.0))
+            .h_full()
+            .bg(theme.border)
+            .cursor(cursor)
+            .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| {
+                entity.update(cx, |view, _| {
+                    view.drag = Some(region);
+                });
+            })
+    }
+
     fn render_dock(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
+        let entity: Entity<Self> = cx.entity();
+        let total = f32::from(window.viewport_size().width);
+        let total = if total > 0.0 { total } else { 1280.0 };
+        let left = (self.layout.ratios[0] * total).clamp(120.0, 640.0);
+        let right = (self.layout.ratios[2] * total).clamp(120.0, 640.0);
+        let center = (total - left - right).max(200.0);
 
         div()
             .flex()
             .flex_row()
             .flex_1()
             .bg(theme.background)
-            .child(self.render_region(DockRegion::Left, LEFT_WIDTH, window, cx))
-            .child(self.render_region(DockRegion::Center, CENTER_WIDTH, window, cx))
-            .child(self.render_region(DockRegion::Right, RIGHT_WIDTH, window, cx))
+            .child(self.render_region(DockRegion::Left, left, window, cx))
+            .child(self.render_splitter(
+                DragRegion::Left,
+                CursorStyle::ResizeLeftRight,
+                entity.clone(),
+            ))
+            .child(self.render_region(DockRegion::Center, center, window, cx))
+            .child(self.render_splitter(
+                DragRegion::Right,
+                CursorStyle::ResizeLeftRight,
+                entity.clone(),
+            ))
+            .child(self.render_region(DockRegion::Right, right, window, cx))
     }
 
     fn render_status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -182,8 +417,9 @@ impl RootView {
         let state = self.state.read(cx);
         let tool = state.tool.active;
         let glyph = state.current_glyph;
+        let message = state.toast.clone();
 
-        div()
+        let mut bar = div()
             .flex()
             .flex_row()
             .items_center()
@@ -196,19 +432,141 @@ impl RootView {
             .text_sm()
             .text_color(theme.text_muted)
             .child(format!("{tool:?}"))
-            .child(format!("U+{:04X}", glyph as u32))
+            .child(format!("U+{:04X}", glyph as u32));
+
+        if let Some(message) = message {
+            bar = bar.child(div().text_color(theme.text).child(message));
+        }
+
+        bar
+    }
+
+    /// Обработка горячих клавиш.
+    fn handle_key(&mut self, key: &str, cx: &mut Context<Self>) {
+        let action = match key {
+            "ctrl-n" => Some(MenuAction::NewProject),
+            "ctrl-o" => Some(MenuAction::OpenProject),
+            "ctrl-s" => Some(MenuAction::Save),
+            "shift-ctrl-s" => Some(MenuAction::SaveAs),
+            "ctrl-z" => Some(MenuAction::Undo),
+            "ctrl-y" => Some(MenuAction::Redo),
+            "shift-ctrl-y" => Some(MenuAction::Repeat),
+            "ctrl-x" => Some(MenuAction::Cut),
+            "ctrl-c" => Some(MenuAction::Copy),
+            "ctrl-v" => Some(MenuAction::Paste),
+            "ctrl-a" => Some(MenuAction::SelectAll),
+            "alt-s" => Some(MenuAction::SetTool(ToolId::Selection)),
+            "alt-p" => Some(MenuAction::SetTool(ToolId::Brush)),
+            "alt-e" => Some(MenuAction::SetTool(ToolId::Eraser)),
+            "alt-l" => Some(MenuAction::SetTool(ToolId::Line)),
+            "alt-b" => Some(MenuAction::SetTool(ToolId::Bezier)),
+            _ => None,
+        };
+        if let Some(action) = action {
+            self.apply_action(action, cx);
+        }
+    }
+
+    /// Обновление ширины областей при перетаскивании разделителя.
+    fn update_drag(&mut self, position_x: f32, total: f32, cx: &mut Context<Self>) {
+        let Some(region) = self.drag else {
+            return;
+        };
+        if total <= 0.0 {
+            return;
+        }
+        let ratio = (position_x / total).clamp(MIN_REGION_RATIO, MAX_REGION_RATIO);
+        match region {
+            DragRegion::Left => self.layout.ratios[0] = ratio,
+            DragRegion::Right => self.layout.ratios[2] = ratio,
+        }
+        self.layout.ratios[1] = (1.0 - self.layout.ratios[0] - self.layout.ratios[2]).max(0.1);
+        cx.notify();
     }
 }
 
 impl Render for RootView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let width = window.viewport_size().width;
+        let total = f32::from(width);
+
         div()
             .flex()
             .flex_col()
             .size_full()
             .bg(self.theme.background)
+            .on_key_down({
+                let entity: Entity<Self> = cx.entity();
+                move |event, _, cx| {
+                    let key = shortcut_of(&event.keystroke);
+                    entity.update(cx, |view, cx| {
+                        view.handle_key(&key, cx);
+                    });
+                }
+            })
+            .on_mouse_move({
+                let entity: Entity<Self> = cx.entity();
+                move |event, _, cx| {
+                    let position = f32::from(event.position.x);
+                    entity.update(cx, |view, cx| {
+                        view.update_drag(position, total, cx);
+                    });
+                }
+            })
             .child(self.render_menu_bar(cx))
             .child(self.render_dock(window, cx))
             .child(self.render_status_bar(cx))
     }
+}
+
+/// Строковое представление сочетания клавиш (например `ctrl-shift-s`).
+fn shortcut_of(keystroke: &gpui::Keystroke) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    if keystroke.modifiers.control {
+        parts.push("ctrl");
+    }
+    if keystroke.modifiers.alt {
+        parts.push("alt");
+    }
+    if keystroke.modifiers.shift {
+        parts.push("shift");
+    }
+    if keystroke.modifiers.platform {
+        parts.push("cmd");
+    }
+    parts.push(keystroke.key.as_str());
+    parts.join("-")
+}
+
+/// Отдельное окно с одной панелью дока.
+struct PanelWindow {
+    panel: PanelId,
+    state: Entity<AppState>,
+}
+
+impl Render for PanelWindow {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::panels::render_panel(self.panel, &self.state, window, cx)
+    }
+}
+
+/// Открывает панель в отдельном окне.
+fn open_panel_window(panel: PanelId, state: Entity<AppState>, window: &mut Window, cx: &mut App) {
+    let title = format!("FontLord — {}", panel.title_key());
+    let options = gpui::WindowOptions {
+        window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds::centered(
+            None,
+            gpui::size(px(520.0), px(640.0)),
+            cx,
+        ))),
+        ..Default::default()
+    };
+    let _ = window;
+    let _ = title;
+    let _ = cx.open_window(options, |_, cx| {
+        cx.new(|_| PanelWindow {
+            panel,
+            state: state.clone(),
+        })
+    });
 }

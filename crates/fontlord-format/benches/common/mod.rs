@@ -42,11 +42,15 @@ pub fn glyph_path(index: usize) -> Path {
 
     let mut path = Path::new();
     let mut rectangle = Contour::new(Point::new(x, y));
-    rectangle.segments.push(Segment::Line(Point::new(x + 20.0, y)));
+    rectangle
+        .segments
+        .push(Segment::Line(Point::new(x + 20.0, y)));
     rectangle
         .segments
         .push(Segment::Line(Point::new(x + 20.0, y + 20.0)));
-    rectangle.segments.push(Segment::Line(Point::new(x, y + 20.0)));
+    rectangle
+        .segments
+        .push(Segment::Line(Point::new(x, y + 20.0)));
     rectangle.closed = true;
     path.contours.push(rectangle);
 

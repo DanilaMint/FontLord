@@ -26,7 +26,9 @@ pub struct SfntFile {
 /// Разбирает контейнер sfnt.
 pub fn parse_sfnt(bytes: &[u8]) -> Result<SfntFile, ExportError> {
     if bytes.len() < 12 {
-        return Err(ExportError::Font("файл шрифта слишком короткий".to_string()));
+        return Err(ExportError::Font(
+            "файл шрифта слишком короткий".to_string(),
+        ));
     }
     let flavor = read_u32(bytes, 0);
     let num_tables = read_u16(bytes, 4) as usize;

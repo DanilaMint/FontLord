@@ -7,11 +7,11 @@ use std::path::Path;
 use fontlord_core::document::{ElementKind, Glyph, Ligature, Project};
 use fontlord_core::tools::shapes::rectangle;
 use fontlord_format::project_io::{
-    load_project, project_from_bytes, project_to_bytes, save_project, ProjectIoError,
-    PROJECT_FORMAT_VERSION, PROJECT_FILE_EXTENSION,
+    PROJECT_FILE_EXTENSION, PROJECT_FORMAT_VERSION, ProjectIoError, load_project,
+    project_from_bytes, project_to_bytes, save_project,
 };
-use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
+use zip::write::SimpleFileOptions;
 
 /// Собирает тестовый проект с глифом, элементом и лигатурой.
 fn sample_project() -> Project {

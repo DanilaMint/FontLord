@@ -1,8 +1,16 @@
 //! Модель верхнего меню: список меню, пунктов и их горячих клавиш.
 
+use std::rc::Rc;
+
 use fontlord_core::document::{Language, ThemeKind};
+use gpui::prelude::*;
+use gpui::{App, IntoElement, SharedString, div, px};
 
 use crate::l10n::Localizer;
+use crate::theme::Theme;
+
+/// Обработчик выбора пункта меню.
+pub type MenuSelectHandler = Rc<dyn Fn(MenuAction, &mut App)>;
 
 /// Идентификатор верхнего меню.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -327,6 +335,78 @@ pub fn build_menus(localizer: &Localizer) -> Vec<Menu> {
             ],
         ),
     ]
+}
+
+/// Отрисовка выпадающего списка меню.
+///
+/// У каждого пункта подпись слева, горячая клавиша — справа приглушённым
+/// цветом, как в настольных приложениях.
+pub fn render_dropdown(
+    menu: &Menu,
+    theme: &Theme,
+    on_select: MenuSelectHandler,
+) -> impl IntoElement {
+    let mut list = div()
+        .flex()
+        .flex_col()
+        .min_w(px(220.0))
+        .py_1()
+        .rounded_md()
+        .shadow_md()
+        .bg(theme.surface)
+        .border_1()
+        .border_color(theme.border);
+
+    for (index, item) in menu.items.iter().enumerate() {
+        let action = item.action;
+        let label = item.label.clone();
+        let shortcut = item.shortcut.clone();
+        let handler = on_select.clone();
+
+        list = list.child(
+            div()
+                .id(SharedString::from(format!(
+                    "menu-item-{}-{index}",
+                    menu_index(menu.id)
+                )))
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap_4()
+                .px_3()
+                .py_1()
+                .text_sm()
+                .text_color(theme.text)
+                .cursor_pointer()
+                .hover(|style| style.bg(theme.elevated))
+                .on_click(move |_, _, cx| handler(action, cx))
+                .child(label)
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(theme.text_muted)
+                        .child(shortcut.unwrap_or_default()),
+                ),
+        );
+    }
+
+    list
+}
+
+/// Порядковый номер меню — используется для уникальных идентификаторов
+/// элементов выпадающего списка.
+fn menu_index(id: MenuId) -> u8 {
+    match id {
+        MenuId::File => 0,
+        MenuId::Export => 1,
+        MenuId::Decompile => 2,
+        MenuId::Edit => 3,
+        MenuId::View => 4,
+        MenuId::Tools => 5,
+        MenuId::Settings => 6,
+        MenuId::Help => 7,
+    }
 }
 
 #[cfg(test)]

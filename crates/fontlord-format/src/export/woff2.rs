@@ -15,10 +15,10 @@
 
 use std::io::Cursor;
 
+use super::ExportError;
 use super::plan::FontPlan;
 use super::sfnt::{self, SfntTable};
 use super::ttf;
-use super::ExportError;
 
 /// Сигнатура файла WOFF2.
 const WOFF2_SIGNATURE: [u8; 4] = *b"wOF2";

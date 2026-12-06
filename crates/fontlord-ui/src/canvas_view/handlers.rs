@@ -7,13 +7,13 @@ use gpui::{
 
 use fontlord_core::document::{ElementId, ElementKind};
 use fontlord_core::geometry::Point;
-use fontlord_core::tools::hittest::hit_test_element;
 use fontlord_core::tools::Tool;
+use fontlord_core::tools::hittest::hit_test_element;
 
 use crate::state::AppState;
 
 use super::session::{self, CanvasAction};
-use super::tools_logic::{self, ViewTransform, HIT_TOLERANCE};
+use super::tools_logic::{self, HIT_TOLERANCE, ViewTransform};
 
 /// Экранная точка мыши в единицах шрифта.
 pub(super) fn font_point(

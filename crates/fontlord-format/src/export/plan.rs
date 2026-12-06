@@ -146,8 +146,7 @@ pub fn build_plan(project: &Project, mode: BuildMode) -> Result<FontPlan, Export
             let Some((_, gid)) = cmap.iter().find(|(ch, _)| ch == component) else {
                 return Err(ExportError::InvalidProject(format!(
                     "в лигатуре '{}' нет глифа для символа U+{:04X}",
-                    ligature.name,
-                    *component as u32
+                    ligature.name, *component as u32
                 )));
             };
             components.push(*gid);
@@ -226,9 +225,7 @@ fn build_glyph_plan(
     }
 
     let advance = compute_advance(glyph, bounds);
-    let lsb = bounds
-        .map(|b| b.x_min.round() as i16)
-        .unwrap_or_default();
+    let lsb = bounds.map(|b| b.x_min.round() as i16).unwrap_or_default();
 
     Ok(GlyphPlan {
         name: if glyph.name.is_empty() {
@@ -248,7 +245,12 @@ fn build_glyph_plan(
 /// Проверка идёт по аппроксимированным ломаным: так же, как это делалось
 /// до появления параллельной сборки.
 fn path_is_finite(path: &Path, parallel: bool) -> bool {
-    let check = |contour: &Contour| contour.flatten(64).iter().all(|point| point_is_finite(*point));
+    let check = |contour: &Contour| {
+        contour
+            .flatten(64)
+            .iter()
+            .all(|point| point_is_finite(*point))
+    };
     if parallel && path.contours.len() >= PARALLEL_MIN_CONTOURS {
         path.contours.par_iter().all(check)
     } else {

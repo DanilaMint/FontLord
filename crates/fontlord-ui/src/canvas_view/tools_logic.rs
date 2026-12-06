@@ -7,7 +7,7 @@ use fontlord_core::geometry::{Path, Point};
 use fontlord_core::tools::brush::stroke_outline;
 use fontlord_core::tools::hittest::hit_test_element;
 use fontlord_core::tools::shapes;
-use fontlord_core::tools::{smooth_points, Tool};
+use fontlord_core::tools::{Tool, smooth_points};
 
 /// Масштаб холста по умолчанию (пикселей на единицу шрифта).
 pub const DEFAULT_ZOOM: f32 = 0.4;
@@ -251,20 +251,24 @@ mod tests {
 
     #[test]
     fn tools_without_primitive_give_no_path() {
-        assert!(shape_for(
-            Tool::Brush,
-            Point::new(0.0, 0.0),
-            Point::new(1.0, 1.0),
-            20.0
-        )
-        .is_none());
-        assert!(shape_for(
-            Tool::Selection,
-            Point::new(0.0, 0.0),
-            Point::new(1.0, 1.0),
-            20.0
-        )
-        .is_none());
+        assert!(
+            shape_for(
+                Tool::Brush,
+                Point::new(0.0, 0.0),
+                Point::new(1.0, 1.0),
+                20.0
+            )
+            .is_none()
+        );
+        assert!(
+            shape_for(
+                Tool::Selection,
+                Point::new(0.0, 0.0),
+                Point::new(1.0, 1.0),
+                20.0
+            )
+            .is_none()
+        );
     }
 
     #[test]

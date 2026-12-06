@@ -159,28 +159,30 @@ pub fn convert_path(path: &Path) -> Vec<QuadContour> {
 /// Границы объединяются последовательно, поэтому результат не зависит от
 /// порядка обработки контуров. При `parallel` контуры переводятся и
 /// измеряются параллельно, но порядок результата сохраняется.
-pub fn convert_path_with_bounds(path: &Path, parallel: bool) -> (Vec<QuadContour>, Option<QuadBounds>) {
-    let converted: Vec<(QuadContour, Option<QuadBounds>)> = if parallel
-        && path.contours.len() >= PARALLEL_MIN_CONTOURS
-    {
-        path.contours
-            .par_iter()
-            .map(|contour| {
-                let points = convert_contour(contour);
-                let bounds = contour_bounds(&points);
-                (points, bounds)
-            })
-            .collect()
-    } else {
-        path.contours
-            .iter()
-            .map(|contour| {
-                let points = convert_contour(contour);
-                let bounds = contour_bounds(&points);
-                (points, bounds)
-            })
-            .collect()
-    };
+pub fn convert_path_with_bounds(
+    path: &Path,
+    parallel: bool,
+) -> (Vec<QuadContour>, Option<QuadBounds>) {
+    let converted: Vec<(QuadContour, Option<QuadBounds>)> =
+        if parallel && path.contours.len() >= PARALLEL_MIN_CONTOURS {
+            path.contours
+                .par_iter()
+                .map(|contour| {
+                    let points = convert_contour(contour);
+                    let bounds = contour_bounds(&points);
+                    (points, bounds)
+                })
+                .collect()
+        } else {
+            path.contours
+                .iter()
+                .map(|contour| {
+                    let points = convert_contour(contour);
+                    let bounds = contour_bounds(&points);
+                    (points, bounds)
+                })
+                .collect()
+        };
 
     let mut contours = Vec::with_capacity(converted.len());
     let mut bounds: Option<QuadBounds> = None;

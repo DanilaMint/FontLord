@@ -4,8 +4,8 @@ use std::ops::Deref;
 
 use gpui::prelude::*;
 use gpui::{
-    div, point, px, Context, Entity, IntoElement, Modifiers, MouseButton, Render, ScrollDelta,
-    ScrollWheelEvent, TouchPhase, VisualTestContext, Window,
+    Context, Entity, IntoElement, Modifiers, MouseButton, Render, ScrollDelta, ScrollWheelEvent,
+    TouchPhase, VisualTestContext, Window, div, point, px,
 };
 
 use fontlord_core::document::ElementKind;

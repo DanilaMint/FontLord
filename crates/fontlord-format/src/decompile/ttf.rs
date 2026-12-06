@@ -6,9 +6,9 @@ use std::sync::Arc;
 use fontlord_core::document::{Element, ElementId, ElementKind, Glyph, Project};
 use fontlord_core::geometry::Contour;
 use rayon::prelude::*;
-use read_fonts::model::{Blob, Source, TableFunction};
-use read_fonts::model::glyph::outline::{DrawMemory, DrawOptions, PathSink};
 use read_fonts::model::Font;
+use read_fonts::model::glyph::outline::{DrawMemory, DrawOptions, PathSink};
+use read_fonts::model::{Blob, Source, TableFunction};
 use read_fonts::types::{GlyphId, NameId, Tag};
 
 use super::outline::OutlineBuilder;
@@ -35,10 +35,14 @@ pub(crate) fn import_sfnt(bytes: &[u8], mode: ImportMode) -> Result<Project, Dec
 }
 
 /// Импортирует шрифт, собранный из отдельных таблиц (WOFF/WOFF2).
-pub(crate) fn import_tables(tables: &TableMap, mode: ImportMode) -> Result<Project, DecompileError> {
+pub(crate) fn import_tables(
+    tables: &TableMap,
+    mode: ImportMode,
+) -> Result<Project, DecompileError> {
     let map = tables.clone();
     let table_fn = TableFunction::new(Arc::new(move |tag: Tag| {
-        map.get(&tag).map(|data| Blob::Shared(Arc::new(data.clone())))
+        map.get(&tag)
+            .map(|data| Blob::Shared(Arc::new(data.clone())))
     }));
     let Some(font) = Font::new(Source::TableFunction(table_fn), 0) else {
         return Err(DecompileError::invalid_font(
@@ -77,7 +81,9 @@ fn import_font(font: &Font, mode: ImportMode) -> Result<Project, DecompileError>
                 continue;
             }
             let id = ElementId::next(&mut next_id);
-            glyph.elements.push(Element::new(id, ElementKind::Imported, path));
+            glyph
+                .elements
+                .push(Element::new(id, ElementKind::Imported, path));
         }
         project.glyphs.push(glyph);
     }
@@ -167,10 +173,7 @@ fn advance_width(font: &Font, glyph_id: GlyphId) -> u16 {
 }
 
 /// Контуры глифа шрифта.
-fn contours_of_glyph(
-    font: &Font,
-    glyph_id: GlyphId,
-) -> Vec<fontlord_core::geometry::Contour> {
+fn contours_of_glyph(font: &Font, glyph_id: GlyphId) -> Vec<fontlord_core::geometry::Contour> {
     let outlines = font.outline_glyphs();
     let Some(outline) = outlines.get(glyph_id) else {
         return Vec::new();
@@ -178,7 +181,11 @@ fn contours_of_glyph(
     let mut builder = OutlineBuilder::default();
     let options = DrawOptions::default();
     if outline
-        .draw(&options, DrawMemory::Scratch, &mut builder as &mut dyn PathSink)
+        .draw(
+            &options,
+            DrawMemory::Scratch,
+            &mut builder as &mut dyn PathSink,
+        )
         .is_err()
     {
         return Vec::new();

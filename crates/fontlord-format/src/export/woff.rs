@@ -12,13 +12,13 @@
 
 use std::io::Write;
 
-use flate2::write::ZlibEncoder;
 use flate2::Compression;
+use flate2::write::ZlibEncoder;
 
+use super::ExportError;
 use super::plan::FontPlan;
 use super::sfnt::{self, SfntTable};
 use super::ttf;
-use super::ExportError;
 
 /// Сигнатура файла WOFF.
 const WOFF_SIGNATURE: [u8; 4] = *b"wOFF";

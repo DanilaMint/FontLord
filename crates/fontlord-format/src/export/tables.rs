@@ -1,6 +1,7 @@
 //! Построение таблиц шрифта TrueType: `head`, `hhea`, `hmtx`, `maxp`,
 //! `cmap`, `name`, `OS/2`, `post`, `glyf`/`loca`.
 
+use rayon::prelude::*;
 use write_fonts::tables::cmap::Cmap;
 use write_fonts::tables::glyf::{Bbox, Contour, Glyf, GlyfLocaBuilder, SimpleGlyph};
 use write_fonts::tables::head::{Flags, Head, MacStyle};
@@ -11,7 +12,6 @@ use write_fonts::tables::maxp::Maxp;
 use write_fonts::tables::name::{Name, NameRecord};
 use write_fonts::tables::os2::Os2;
 use write_fonts::tables::post::Post;
-use rayon::prelude::*;
 use write_fonts::types::{FWord, Fixed, GlyphId, LongDateTime, NameId, Tag, UfWord};
 
 use super::curves::QuadBounds;
@@ -241,7 +241,11 @@ fn vertical_metrics(plan: &FontPlan) -> VerticalMetrics {
 /// Macintosh используются как есть, остальные записываются в область
 /// пользовательских строк таблицы.
 pub fn build_post(plan: &FontPlan) -> Post {
-    let names: Vec<&str> = plan.glyphs.iter().map(|glyph| glyph.name.as_str()).collect();
+    let names: Vec<&str> = plan
+        .glyphs
+        .iter()
+        .map(|glyph| glyph.name.as_str())
+        .collect();
     let mut post = Post::new_v2(names);
     post.italic_angle = Fixed::from_f64(0.0);
     post.underline_position = FWord::from(-(plan.units_per_em as i16 / 10));
@@ -275,10 +279,7 @@ pub fn build_glyf(plan: &FontPlan) -> Result<GlyfTables, ExportError> {
 fn build_simple_glyphs(plan: &FontPlan) -> Vec<SimpleGlyph> {
     let parallel = plan.mode == BuildMode::Parallel && plan.glyphs.len() >= PARALLEL_MIN_GLYPHS;
     if parallel {
-        plan.glyphs
-            .par_iter()
-            .map(build_simple_glyph)
-            .collect()
+        plan.glyphs.par_iter().map(build_simple_glyph).collect()
     } else {
         plan.glyphs.iter().map(build_simple_glyph).collect()
     }
@@ -329,7 +330,9 @@ fn bbox_from(bounds: QuadBounds) -> Bbox {
 
 /// Округление координаты до `i16` с ограничением диапазона.
 fn clamp_i16(value: f32) -> i16 {
-    value.round().clamp(i32::from(i16::MIN) as f32, i32::from(i16::MAX) as f32) as i16
+    value
+        .round()
+        .clamp(i32::from(i16::MIN) as f32, i32::from(i16::MAX) as f32) as i16
 }
 
 /// Общие границы шрифта.

@@ -261,7 +261,13 @@ fn reconstruct_hmtx(
     }
 
     let mut result = Vec::with_capacity(num_glyphs * 4);
-    for (index, lsb) in lsbs.iter().copied().chain(std::iter::repeat(0)).take(num_glyphs).enumerate() {
+    for (index, lsb) in lsbs
+        .iter()
+        .copied()
+        .chain(std::iter::repeat(0))
+        .take(num_glyphs)
+        .enumerate()
+    {
         if let Some(advance) = advances.get(index) {
             result.extend_from_slice(&advance.to_be_bytes());
         }

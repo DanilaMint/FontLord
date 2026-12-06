@@ -1,13 +1,13 @@
 //! Отрисовка холста: сетка, контуры глифа, узлы кривых и «резиновая» фигура.
 
-use gpui::{px, Bounds, Hsla, Pixels, Window};
+use gpui::{Bounds, Hsla, Pixels, Window, px};
 
 use fontlord_core::document::ElementId;
 use fontlord_core::geometry::{Path, Point as FontPoint, Segment};
 
 use crate::theme::Theme;
 
-use super::tools_logic::{ViewTransform, GRID_STEP};
+use super::tools_logic::{GRID_STEP, ViewTransform};
 
 /// Число точек, из которых строится круг опорной точки.
 const NODE_CIRCLE_POINTS: usize = 12;

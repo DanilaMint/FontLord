@@ -4,7 +4,7 @@ use fontlord_core::document::{ElementKind, Glyph, Ligature, Project};
 use fontlord_core::geometry::{Contour, Path, Point, Segment};
 use fontlord_core::tools::shapes;
 use fontlord_format::export::curves::{cubic_to_quadratics, quadratic_point};
-use fontlord_format::export::{export_project, export_project_to_file, ExportError, ExportFormat};
+use fontlord_format::export::{ExportError, ExportFormat, export_project, export_project_to_file};
 use read_fonts::types::Tag;
 use read_fonts::{FontRef, TableProvider};
 
@@ -18,7 +18,10 @@ fn sample_project() -> Project {
     let mut next_id = 0u64;
     let shapes_list = [
         ('C', shapes::circle(Point::new(300.0, 300.0), 200.0)),
-        ('R', shapes::rectangle(Point::new(50.0, 0.0), Point::new(350.0, 700.0))),
+        (
+            'R',
+            shapes::rectangle(Point::new(50.0, 0.0), Point::new(350.0, 700.0)),
+        ),
         (
             'T',
             shapes::triangle(
@@ -95,7 +98,9 @@ fn ttf_is_read_back_by_read_fonts() {
     let bytes = export_project(&project, ExportFormat::TrueType).expect("TTF экспортируется");
     let font = FontRef::new(&bytes).expect("шрифт читается");
 
-    for tag in [b"head", b"cmap", b"glyf", b"loca", b"hhea", b"hmtx", b"maxp", b"name"] {
+    for tag in [
+        b"head", b"cmap", b"glyf", b"loca", b"hhea", b"hmtx", b"maxp", b"name",
+    ] {
         assert!(
             font.table_data(Tag::new(tag)).is_some(),
             "в шрифте нет таблицы {}",
@@ -193,7 +198,11 @@ fn cubic_conversion_keeps_middle_point() {
         max_error = max_error.max(original.distance_to(converted));
     }
     // Для кривой размером около 400 единиц ошибка не превышает 0.5%.
-    assert!(max_error < 2.0, "отклонение аппроксимации слишком велико: {}", max_error);
+    assert!(
+        max_error < 2.0,
+        "отклонение аппроксимации слишком велико: {}",
+        max_error
+    );
 }
 
 #[test]
@@ -212,7 +221,13 @@ fn broken_coordinates_are_reported_as_error() {
     contour.segments.push(Segment::Line(Point::new(100.0, 0.0)));
     contour.closed = true;
     let mut next_id = 0u64;
-    glyph.add_element(ElementKind::Brush, Path { contours: vec![contour] }, &mut next_id);
+    glyph.add_element(
+        ElementKind::Brush,
+        Path {
+            contours: vec![contour],
+        },
+        &mut next_id,
+    );
     project.glyphs.push(glyph);
 
     let error = export_project(&project, ExportFormat::TrueType)

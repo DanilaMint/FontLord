@@ -42,10 +42,10 @@
 //!
 //! [spec]: https://www.w3.org/Submission/EOT/
 
+use super::ExportError;
 use super::plan::FontPlan;
 use super::sfnt;
 use super::ttf;
-use super::ExportError;
 
 /// Версия формата EOT.
 const EOT_VERSION: u32 = 0x0002_0002;

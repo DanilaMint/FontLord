@@ -26,7 +26,9 @@ fn project_with_coordinates(x: f32, y: f32) -> Project {
     let mut project = Project::default();
     let mut glyph = Glyph::new('A');
     let mut contour = Contour::new(Point::new(x, y));
-    contour.segments.push(Segment::Line(Point::new(x + 100.0, y)));
+    contour
+        .segments
+        .push(Segment::Line(Point::new(x + 100.0, y)));
     contour.closed = true;
     let mut next_id = 0u64;
     glyph.add_element(
@@ -164,7 +166,10 @@ fn exported_glyf_contains_only_sane_coordinates() {
     let mut next_id = 0u64;
     for (codepoint, path) in [
         ('C', shapes::circle(Point::new(300.0, 300.0), 200.0)),
-        ('R', shapes::rectangle(Point::new(50.0, 0.0), Point::new(350.0, 700.0))),
+        (
+            'R',
+            shapes::rectangle(Point::new(50.0, 0.0), Point::new(350.0, 700.0)),
+        ),
     ] {
         let mut glyph = Glyph::new(codepoint);
         glyph.add_element(ElementKind::Shape, path, &mut next_id);
@@ -178,7 +183,9 @@ fn exported_glyf_contains_only_sane_coordinates() {
     let loca = font.loca(None).expect("таблица loca");
 
     for gid in 0..font.maxp().expect("maxp").num_glyphs() {
-        let glyph = loca.get(GlyphId::new(u32::from(gid)), &glyf).expect("глиф читается");
+        let glyph = loca
+            .get(GlyphId::new(u32::from(gid)), &glyf)
+            .expect("глиф читается");
         let Some(outline) = glyph.into_glyph() else {
             continue;
         };

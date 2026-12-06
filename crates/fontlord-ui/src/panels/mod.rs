@@ -13,8 +13,8 @@ use std::cell::RefCell;
 
 use fontlord_core::document::Language;
 use gpui::{
-    div, px, AnyElement, App, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, SharedString, StatefulInteractiveElement, Styled, Window,
+    AnyElement, App, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
 
 use crate::dock::PanelId;

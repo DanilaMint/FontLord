@@ -6,14 +6,19 @@
 //! подставляет глиф лигатуры вместо последовательности глифов-компонентов.
 
 use write_fonts::tables::gsub::builders::LigatureSubBuilder;
-use write_fonts::tables::gsub::{Gsub, LigatureSubstFormat1, SubstitutionLookup, SubstitutionLookupList};
+use write_fonts::tables::gsub::{
+    Gsub, LigatureSubstFormat1, SubstitutionLookup, SubstitutionLookupList,
+};
 use write_fonts::tables::layout::builders::Builder;
-use write_fonts::tables::layout::{Feature, FeatureList, FeatureRecord, LangSys, Lookup, LookupFlag, Script, ScriptList, ScriptRecord};
+use write_fonts::tables::layout::{
+    Feature, FeatureList, FeatureRecord, LangSys, Lookup, LookupFlag, Script, ScriptList,
+    ScriptRecord,
+};
 use write_fonts::tables::variations::ivs_builder::VariationStoreBuilder;
 use write_fonts::types::{GlyphId16, Tag};
 
-use super::plan::FontPlan;
 use super::ExportError;
+use super::plan::FontPlan;
 
 /// Тег фичи лигатур.
 const LIGA_FEATURE_TAG: &[u8; 4] = b"liga";

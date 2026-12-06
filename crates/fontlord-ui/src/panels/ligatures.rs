@@ -2,11 +2,11 @@
 
 use fontlord_core::document::{Glyph, Ligature};
 use gpui::{
-    div, App, Entity, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, Window,
+    App, Entity, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, Window, div,
 };
 
-use crate::panels::{preview::glyph_canvas, t, text_field, FieldSetter, FieldSpec};
+use crate::panels::{FieldSetter, FieldSpec, preview::glyph_canvas, t, text_field};
 use crate::state::AppState;
 use crate::theme::Theme;
 

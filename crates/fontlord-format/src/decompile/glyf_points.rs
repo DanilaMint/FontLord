@@ -23,12 +23,7 @@ pub(crate) fn compute_bbox(points: &[Point]) -> [i16; 4] {
         min_y = min_y.min(point.y);
         max_y = max_y.max(point.y);
     }
-    bbox = [
-        min_x as i16,
-        min_y as i16,
-        max_x as i16,
-        max_y as i16,
-    ];
+    bbox = [min_x as i16, min_y as i16, max_x as i16, max_y as i16];
     bbox
 }
 
@@ -76,11 +71,7 @@ pub(crate) fn encode_points(points: &[Point], overlap: bool) -> (Vec<u8>, (Vec<u
 
 /// Знак значения по младшему биту флага.
 fn with_sign(flag: u8, value: i32) -> i32 {
-    if flag & 1 != 0 {
-        value
-    } else {
-        -value
-    }
+    if flag & 1 != 0 { value } else { -value }
 }
 
 /// Разбирает тройки координат (триплет-кодирование WOFF2).
@@ -104,7 +95,10 @@ pub(crate) fn decode_triplets(
             .get(cursor..cursor + byte_count)
             .ok_or_else(|| parse("неожиданный конец данных координат"))?;
         let (dx, dy) = match flag {
-            0..=9 => (0, with_sign(flag, ((flag as i32 & 14) << 7) + bytes[0] as i32)),
+            0..=9 => (
+                0,
+                with_sign(flag, ((flag as i32 & 14) << 7) + bytes[0] as i32),
+            ),
             10..=19 => (
                 with_sign(flag, (((flag as i32 - 10) & 14) << 7) + bytes[0] as i32),
                 0,
@@ -143,7 +137,6 @@ pub(crate) fn decode_triplets(
     }
     Ok((points, cursor))
 }
-
 
 /// Ошибка разбора данных координат.
 fn parse(message: impl Into<String>) -> DecompileError {

@@ -4,9 +4,9 @@
 //! W3C «WOFF File Format 2.0», пункты 5.1–5.3). Здесь этот формат
 //! разворачивается обратно в обычные таблицы `glyf` и `loca`.
 
+use super::DecompileError;
 use super::glyf_points::{Point, compute_bbox, decode_triplets, encode_points};
 use super::reader::{Reader, parse};
-use super::DecompileError;
 
 /// Результат восстановления таблиц контуров.
 pub(crate) struct GlyfTables {
@@ -25,7 +25,9 @@ pub(crate) fn reconstruct(data: &[u8]) -> Result<GlyfTables, DecompileError> {
     let mut reader = Reader::new(data);
     let version = reader.u16()?;
     if version != 0 {
-        return Err(parse("неподдерживаемая версия преобразованной таблицы glyf"));
+        return Err(parse(
+            "неподдерживаемая версия преобразованной таблицы glyf",
+        ));
     }
     let flags = reader.u16()?;
     let num_glyphs = reader.u16()?;
@@ -128,7 +130,11 @@ impl<'a> Streams<'a> {
     }
 
     /// Восстанавливает один глиф и добавляет его в таблицу.
-    fn build_glyph(&mut self, index: usize, builder: &mut GlyfBuilder) -> Result<(), DecompileError> {
+    fn build_glyph(
+        &mut self,
+        index: usize,
+        builder: &mut GlyfBuilder,
+    ) -> Result<(), DecompileError> {
         let contour_count = self.contours.i16()?;
         match contour_count {
             0 => {
@@ -165,7 +171,14 @@ impl<'a> Streams<'a> {
         } else {
             compute_bbox(&points)
         };
-        builder.add_simple(index, &end_points, &points, &bbox, &instructions, self.has_overlap(index));
+        builder.add_simple(
+            index,
+            &end_points,
+            &points,
+            &bbox,
+            &instructions,
+            self.has_overlap(index),
+        );
         Ok(())
     }
 

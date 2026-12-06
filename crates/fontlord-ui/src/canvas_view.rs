@@ -10,7 +10,7 @@ mod session;
 pub mod tools_logic;
 
 use gpui::prelude::*;
-use gpui::{div, App, Bounds, Entity, IntoElement, MouseButton, Pixels, SharedString, Window};
+use gpui::{App, Bounds, Entity, IntoElement, MouseButton, Pixels, SharedString, Window, div};
 
 use fontlord_core::geometry::{Path, Point};
 use fontlord_core::tools::Tool;

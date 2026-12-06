@@ -4,9 +4,9 @@
 
 use fontlord_core::document::{Glyph, Ligature, Project};
 use fontlord_core::geometry::Point;
-use gpui::{canvas, div, px, App, Entity, IntoElement, ParentElement, PathBuilder, Styled, Window};
+use gpui::{App, Entity, IntoElement, ParentElement, PathBuilder, Styled, Window, canvas, div, px};
 
-use crate::panels::{t, text_field, FieldSetter, FieldSpec};
+use crate::panels::{FieldSetter, FieldSpec, t, text_field};
 use crate::state::AppState;
 use crate::theme::Theme;
 
