@@ -1,10 +1,15 @@
 //! Попадание по элементам глифа: выбор объекта и работа ластика.
 
+use rayon::prelude::*;
+
 use crate::document::Element;
 use crate::geometry::{Path, Point};
 
 /// Число шагов аппроксимации кривых при проверке попадания.
 const FLATTEN_STEPS: u32 = 8;
+
+/// Порог числа элементов, начиная с которого выборка распараллеливается.
+const PARALLEL_MIN_ELEMENTS: usize = 64;
 
 /// Попадает ли точка по элементу.
 ///
@@ -56,9 +61,39 @@ pub fn point_in_polygon(points: &[Point], point: Point) -> bool {
 }
 
 /// Индексы элементов, по которым попадает точка.
-pub fn elements_at(elements: &[Element], point: Point, tolerance: f32) -> Vec<&Element> {
+///
+/// При большом числе элементов проверка выполняется параллельно, но
+/// результат детерминирован: индексы возвращаются по возрастанию.
+pub fn elements_at_indices(elements: &[Element], point: Point, tolerance: f32) -> Vec<usize> {
+    if elements.len() < PARALLEL_MIN_ELEMENTS {
+        return elements
+            .iter()
+            .enumerate()
+            .filter(|(_, element)| hit_test_element(element, point, tolerance))
+            .map(|(index, _)| index)
+            .collect();
+    }
     elements
-        .iter()
+        .par_iter()
+        .enumerate()
+        .filter(|(_, element)| hit_test_element(element, point, tolerance))
+        .map(|(index, _)| index)
+        .collect()
+}
+
+/// Элементы, по которым попадает точка.
+///
+/// Порядок элементов совпадает с порядком во входном срезе: параллельный
+/// вариант сохраняет исходные индексы.
+pub fn elements_at(elements: &[Element], point: Point, tolerance: f32) -> Vec<&Element> {
+    if elements.len() < PARALLEL_MIN_ELEMENTS {
+        return elements
+            .iter()
+            .filter(|element| hit_test_element(element, point, tolerance))
+            .collect();
+    }
+    elements
+        .par_iter()
         .filter(|element| hit_test_element(element, point, tolerance))
         .collect()
 }
@@ -107,5 +142,49 @@ mod tests {
         let elements = vec![first, second];
         let hits = elements_at(&elements, Point::new(90.0, 90.0), 1.0);
         assert_eq!(hits.len(), 2);
+    }
+
+    /// Набор элементов — заведомо больше порога параллелизации.
+    fn many_elements(count: usize) -> Vec<Element> {
+        (0..count)
+            .map(|index| {
+                let x = (index % 10) as f32 * 20.0;
+                let y = (index / 10) as f32 * 20.0;
+                Element::new(
+                    crate::document::ElementId(index as u64 + 1),
+                    ElementKind::Shape,
+                    rectangle(Point::new(x, y), Point::new(x + 10.0, y + 10.0)),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn parallel_elements_at_indices_match_sequential_result() {
+        let elements = many_elements(100);
+        let point = Point::new(5.0, 5.0);
+        let indices = elements_at_indices(&elements, point, 1.0);
+        let expected: Vec<usize> = elements
+            .iter()
+            .enumerate()
+            .filter(|(_, element)| hit_test_element(element, point, 1.0))
+            .map(|(index, _)| index)
+            .collect();
+        assert_eq!(indices, expected);
+    }
+
+    #[test]
+    fn parallel_elements_at_keep_input_order() {
+        let elements = many_elements(100);
+        let point = Point::new(5.0, 5.0);
+        let hits = elements_at(&elements, point, 1.0);
+        let expected: Vec<&Element> = elements
+            .iter()
+            .filter(|element| hit_test_element(element, point, 1.0))
+            .collect();
+        assert_eq!(hits.len(), expected.len());
+        for (hit, want) in hits.iter().zip(expected.iter()) {
+            assert_eq!(hit.id, want.id);
+        }
     }
 }

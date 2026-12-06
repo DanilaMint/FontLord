@@ -9,9 +9,27 @@ description = "Ядро редактора FontLord: геометрия, мод�
 
 [dependencies]
 serde = { workspace = true }
+rayon = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+criterion = { workspace = true }
+
+[[bench]]
+name = "bench_brush"
+harness = false
+
+[[bench]]
+name = "bench_hit_test"
+harness = false
+
+[[bench]]
+name = "bench_flatten"
+harness = false
+
+[[bench]]
+name = "bench_area"
+harness = false
 
 [lints]
 workspace = true

@@ -3,7 +3,24 @@
 //! Все координаты — в единицах шрифта (font units). Экранные преобразования
 //! (зум, панорама) применяются только при отрисовке.
 
+use rayon::prelude::*;
+
 use serde::{Deserialize, Serialize};
+
+/// Порог числа контуров, начиная с которого расчёт распараллеливается.
+///
+/// Ниже порога накладные расходы rayon превышают выигрыш, поэтому мелкие
+/// пути считаются последовательно.
+const PARALLEL_MIN_CONTOURS: usize = 64;
+
+/// Порог числа контуров для параллельного расчёта границ.
+///
+/// Расчёт границ заметно дешевле площади, поэтому порог выше: при меньшем
+/// числе контуров накладные расходы rayon не окупаются.
+const BOUNDS_PARALLEL_MIN_CONTOURS: usize = 256;
+
+/// Число шагов аппроксимации кривых при вычислении границ пути.
+const BOUNDS_FLATTEN_STEPS: u32 = 8;
 
 /// Точка на плоскости.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -260,7 +277,21 @@ impl Path {
     }
 
     /// Разбиение всех контуров на ломаные.
+    ///
+    /// Для больших путей контуры обрабатываются параллельно; порядок
+    /// контуров в результате сохраняется.
     pub fn flatten(&self, steps: u32) -> Vec<Vec<Point>> {
+        if self.contours.len() < PARALLEL_MIN_CONTOURS {
+            return self.flatten_sequential(steps);
+        }
+        self.contours
+            .par_iter()
+            .map(|contour| contour.flatten(steps))
+            .collect()
+    }
+
+    /// Последовательный вариант [`Path::flatten`] — эталон для тестов и бенчмарков.
+    pub fn flatten_sequential(&self, steps: u32) -> Vec<Vec<Point>> {
         self.contours
             .iter()
             .map(|contour| contour.flatten(steps))
@@ -268,25 +299,30 @@ impl Path {
     }
 
     /// Границы пути; `None`, если в контурах нет ни одной точки.
+    ///
+    /// Контуры считаются параллельно, но результат бит-в-бит совпадает
+    /// с последовательным вариантом: границы контуров объединяются в том же
+    /// порядке, что и контуры в пути.
     pub fn bounds(&self) -> Option<Bounds> {
-        let mut result: Option<Bounds> = None;
-        for contour in &self.contours {
-            let mut current = contour.start;
-            for segment in &contour.segments {
-                for point in segment.flatten(current, 8) {
-                    result = Some(match result {
-                        Some(bounds) => bounds.expand_to(point),
-                        None => Bounds::from_point(point),
-                    });
-                }
-                current = segment.end_point();
-            }
-            result = Some(match result {
-                Some(bounds) => bounds.expand_to(contour.start),
-                None => Bounds::from_point(contour.start),
-            });
+        if self.contours.len() < BOUNDS_PARALLEL_MIN_CONTOURS {
+            return self.bounds_sequential();
         }
-        result
+        let per_contour: Vec<Option<Bounds>> = self
+            .contours
+            .par_iter()
+            .map(|contour| contour_bounds(contour, BOUNDS_FLATTEN_STEPS))
+            .collect();
+        merge_bounds(per_contour)
+    }
+
+    /// Последовательный вариант [`Path::bounds`] — эталон для тестов и бенчмарков.
+    pub fn bounds_sequential(&self) -> Option<Bounds> {
+        let per_contour: Vec<Option<Bounds>> = self
+            .contours
+            .iter()
+            .map(|contour| contour_bounds(contour, BOUNDS_FLATTEN_STEPS))
+            .collect();
+        merge_bounds(per_contour)
     }
 
     /// Площадь фигуры по правилу знаков (аппроксимация по ломаным).
@@ -295,19 +331,24 @@ impl Path {
     /// значение, тем точнее результат. Используется в тестах и при отладке:
     /// площадь круга должна быть близка к πr².
     pub fn signed_area(&self, steps: u32) -> f32 {
+        if self.contours.len() < PARALLEL_MIN_CONTOURS {
+            return self.signed_area_sequential(steps);
+        }
+        // Площади контуров считаются параллельно, но складываются в порядке
+        // контуров: результат бит-в-бит совпадает с последовательным вариантом.
+        let per_contour: Vec<f32> = self
+            .contours
+            .par_iter()
+            .map(|contour| contour_area(contour, steps))
+            .collect();
+        per_contour.iter().sum()
+    }
+
+    /// Последовательный вариант [`Path::signed_area`] — эталон для тестов и бенчмарков.
+    pub fn signed_area_sequential(&self, steps: u32) -> f32 {
         let mut area = 0.0;
         for contour in &self.contours {
-            let points = contour.flatten(steps);
-            if points.len() < 3 {
-                continue;
-            }
-            let mut sum = 0.0;
-            for index in 0..points.len() {
-                let current = points[index];
-                let next = points[(index + 1) % points.len()];
-                sum += current.x * next.y - next.x * current.y;
-            }
-            area += sum * 0.5;
+            area += contour_area(contour, steps);
         }
         area
     }
@@ -354,6 +395,53 @@ impl Path {
         }
         best
     }
+}
+
+/// Границы одного контура; `None`, если контур пуст.
+fn contour_bounds(contour: &Contour, steps: u32) -> Option<Bounds> {
+    let mut result: Option<Bounds> = None;
+    let mut current = contour.start;
+    for segment in &contour.segments {
+        for point in segment.flatten(current, steps) {
+            result = Some(match result {
+                Some(bounds) => bounds.expand_to(point),
+                None => Bounds::from_point(point),
+            });
+        }
+        current = segment.end_point();
+    }
+    result = Some(match result {
+        Some(bounds) => bounds.expand_to(contour.start),
+        None => Bounds::from_point(contour.start),
+    });
+    result
+}
+
+/// Площадь одного контура по правилу знаков.
+fn contour_area(contour: &Contour, steps: u32) -> f32 {
+    let points = contour.flatten(steps);
+    if points.len() < 3 {
+        return 0.0;
+    }
+    let mut sum = 0.0;
+    for index in 0..points.len() {
+        let current = points[index];
+        let next = points[(index + 1) % points.len()];
+        sum += current.x * next.y - next.x * current.y;
+    }
+    sum * 0.5
+}
+
+/// Объединение границ контуров в порядке контуров.
+fn merge_bounds(per_contour: Vec<Option<Bounds>>) -> Option<Bounds> {
+    let mut result: Option<Bounds> = None;
+    for bounds in per_contour.into_iter().flatten() {
+        result = Some(match result {
+            Some(current) => current.expand_to(bounds.min).expand_to(bounds.max),
+            None => bounds,
+        });
+    }
+    result
 }
 
 /// Прямоугольник в единицах шрифта.
@@ -479,5 +567,66 @@ mod tests {
         let bounds = path.bounds().expect("границы вычисляются");
         assert_eq!(bounds.min, Point::new(0.0, 0.0));
         assert_eq!(bounds.max, Point::new(10.0, 20.0));
+    }
+
+    /// Путь из множества контуров — заведомо больше порога параллелизации.
+    fn many_contour_path(count: usize) -> Path {
+        let mut path = Path::new();
+        for index in 0..count {
+            let x = index as f32 * 3.0;
+            let mut contour = Contour::new(Point::new(x, 0.0));
+            contour
+                .segments
+                .push(Segment::Line(Point::new(x + 10.0, 5.0)));
+            contour.segments.push(Segment::Quad(
+                Point::new(x + 20.0, 15.0),
+                Point::new(x + 10.0, 30.0),
+            ));
+            contour.segments.push(Segment::Cubic(
+                Point::new(x, 40.0),
+                Point::new(x - 5.0, 20.0),
+                Point::new(x, 0.0),
+            ));
+            contour.closed = true;
+            path.contours.push(contour);
+        }
+        path
+    }
+
+    #[test]
+    fn parallel_bounds_match_sequential_bit_for_bit() {
+        let path = many_contour_path(300);
+        let parallel = path.bounds().expect("границы вычисляются");
+        let sequential = path.bounds_sequential().expect("границы вычисляются");
+        assert_eq!(parallel.min.x.to_bits(), sequential.min.x.to_bits());
+        assert_eq!(parallel.min.y.to_bits(), sequential.min.y.to_bits());
+        assert_eq!(parallel.max.x.to_bits(), sequential.max.x.to_bits());
+        assert_eq!(parallel.max.y.to_bits(), sequential.max.y.to_bits());
+    }
+
+    #[test]
+    fn parallel_signed_area_matches_sequential_bit_for_bit() {
+        let path = many_contour_path(300);
+        assert_eq!(
+            path.signed_area(16).to_bits(),
+            path.signed_area_sequential(16).to_bits()
+        );
+    }
+
+    #[test]
+    fn parallel_flatten_matches_sequential_bit_for_bit() {
+        let path = many_contour_path(300);
+        assert_eq!(path.flatten(8), path.flatten_sequential(8));
+    }
+
+    #[test]
+    fn small_paths_keep_sequential_results() {
+        let path = many_contour_path(4);
+        assert_eq!(path.bounds(), path.bounds_sequential());
+        assert_eq!(
+            path.signed_area(8).to_bits(),
+            path.signed_area_sequential(8).to_bits()
+        );
+        assert_eq!(path.flatten(4), path.flatten_sequential(4));
     }
 }

@@ -4,6 +4,8 @@
 //! превращается в замкнутый контур: по одной стороне идём вперёд, по другой
 //! возвращаемся, наконечники скругляются полукругом.
 
+use rayon::prelude::*;
+
 use crate::geometry::{Contour, Path, Point, Segment};
 
 /// Минимальное расстояние между точками ломаной (в единицах шрифта).
@@ -12,10 +14,35 @@ const MIN_POINT_DISTANCE: f32 = 0.5;
 /// Коэффициент аппроксимации дуги в 90° кубической кривой (4/3 · tan(π/8)).
 const ARC_KAPPA: f32 = 0.552_284_8;
 
+/// Порог числа точек росчерка, начиная с которого контур строится параллельно.
+const PARALLEL_MIN_POINTS: usize = 1024;
+
+/// Минимальное число элементов в одной задаче rayon.
+///
+/// Ограничение размера задач снижает накладные расходы на планирование:
+/// слишком мелкие задачи съедают больше времени, чем экономят.
+const PARALLEL_CHUNK: usize = 64;
+
 /// Построение замкнутого контура кисти по точкам росчерка.
 ///
 /// Ширина кисти задаётся в единицах шрифта. Пустая ломаная даёт пустой путь.
+///
+/// Длинные росчерки обрабатываются параллельно: смещённые стороны ломаной
+/// считаются одним проходом. Результат бит-в-бит совпадает с последовательным
+/// вариантом [`stroke_outline_sequential`].
 pub fn stroke_outline(points: &[Point], width: f32) -> Path {
+    stroke_outline_impl(points, width, true)
+}
+
+/// Последовательный вариант [`stroke_outline`] — эталон для тестов и бенчмарков.
+pub fn stroke_outline_sequential(points: &[Point], width: f32) -> Path {
+    stroke_outline_impl(points, width, false)
+}
+
+/// Общая реализация построения контура кисти.
+///
+/// `parallel` разрешает распараллелить независимые части расчёта.
+fn stroke_outline_impl(points: &[Point], width: f32, parallel: bool) -> Path {
     let points = simplify(points);
     let half_width = width * 0.5;
 
@@ -27,28 +54,22 @@ pub fn stroke_outline(points: &[Point], width: f32) -> Path {
         return disc(points[0], half_width);
     }
 
-    let normals = normals_for(&points);
-    let left: Vec<Point> = points
-        .iter()
-        .zip(&normals)
-        .map(|(point, normal)| *point + *normal * half_width)
-        .collect();
-    let right: Vec<Point> = points
-        .iter()
-        .zip(&normals)
-        .map(|(point, normal)| *point - *normal * half_width)
-        .collect();
+    let use_parallel = parallel && points.len() >= PARALLEL_MIN_POINTS;
+    // Смещённые стороны считаются одним проходом: переход в пул потоков
+    // дороже самой работы, поэтому параллельных проходов должно быть мало.
+    let sides = side_points(&points, half_width, use_parallel);
 
+    let first_normal = normal_at(&points, 0);
     let start_direction = direction_at(&points, 0);
-    let turn_sign = -turn_sign(&start_direction, &normals[0]);
+    let turn_sign = -turn_sign(&start_direction, &first_normal);
 
-    let mut contour = Contour::new(left[0]);
+    let mut contour = Contour::new(sides[0].0);
     // Левая сторона: от начала к концу.
-    for point in &left[1..] {
-        contour.segments.push(Segment::Line(*point));
-    }
+    contour
+        .segments
+        .extend(sides[1..].iter().map(|side| Segment::Line(side.0)));
     // Полукруг на конце.
-    let end_angle = angle_of(normals[points.len() - 1]);
+    let end_angle = angle_of(normal_at(&points, points.len() - 1));
     contour.segments.extend(arc_segments(
         points[points.len() - 1],
         half_width,
@@ -56,11 +77,14 @@ pub fn stroke_outline(points: &[Point], width: f32) -> Path {
         turn_sign,
     ));
     // Правая сторона: от конца к началу.
-    for index in (0..right.len() - 1).rev() {
-        contour.segments.push(Segment::Line(right[index]));
-    }
+    contour.segments.extend(
+        sides[..sides.len() - 1]
+            .iter()
+            .rev()
+            .map(|side| Segment::Line(side.1)),
+    );
     // Полукруг в начале.
-    let start_angle = angle_of(normals[0]) + std::f32::consts::PI;
+    let start_angle = angle_of(first_normal) + std::f32::consts::PI;
     contour
         .segments
         .extend(arc_segments(points[0], half_width, start_angle, turn_sign));
@@ -68,6 +92,35 @@ pub fn stroke_outline(points: &[Point], width: f32) -> Path {
 
     Path {
         contours: vec![contour],
+    }
+}
+
+/// Смещённые стороны росчерка: пара (левая точка, правая точка) для каждой
+/// точки ломаной.
+///
+/// Значение каждой точки не зависит от соседних, поэтому весь расчёт
+/// выполняется одним параллельным проходом.
+fn side_points(points: &[Point], half_width: f32, parallel: bool) -> Vec<(Point, Point)> {
+    if parallel {
+        points
+            .par_iter()
+            .with_min_len(PARALLEL_CHUNK)
+            .enumerate()
+            .map(|(index, point)| {
+                let normal = normal_at(points, index);
+                (*point + normal * half_width, *point - normal * half_width)
+            })
+            .collect()
+    } else {
+        (0..points.len())
+            .map(|index| {
+                let normal = normal_at(points, index);
+                (
+                    points[index] + normal * half_width,
+                    points[index] - normal * half_width,
+                )
+            })
+            .collect()
     }
 }
 
@@ -122,34 +175,32 @@ fn simplify(points: &[Point]) -> Vec<Point> {
     result
 }
 
-/// Нормали к ломаной: в точках поворота — биссектриса нормалей соседних сторон.
-fn normals_for(points: &[Point]) -> Vec<Point> {
+/// Нормаль в точке ломаной с заданным индексом.
+///
+/// В точках поворота — биссектриса нормалей соседних сторон.
+fn normal_at(points: &[Point], index: usize) -> Point {
     let count = points.len();
-    (0..count)
-        .map(|index| {
-            let previous = if index == 0 {
-                None
-            } else {
-                Some(direction_at(points, index - 1))
-            };
-            let next = if index + 1 >= count {
-                None
-            } else {
-                Some(direction_at(points, index))
-            };
-            match (previous, next) {
-                (Some(prev), Some(next)) => {
-                    let first = prev.perpendicular();
-                    let second = next.perpendicular();
-                    let sum = first + second;
-                    sum.normalized().unwrap_or(first)
-                }
-                (Some(prev), None) => prev.perpendicular(),
-                (None, Some(next)) => next.perpendicular(),
-                (None, None) => Point::new(0.0, 1.0),
-            }
-        })
-        .collect()
+    let previous = if index == 0 {
+        None
+    } else {
+        Some(direction_at(points, index - 1))
+    };
+    let next = if index + 1 >= count {
+        None
+    } else {
+        Some(direction_at(points, index))
+    };
+    match (previous, next) {
+        (Some(prev), Some(next)) => {
+            let first = prev.perpendicular();
+            let second = next.perpendicular();
+            let sum = first + second;
+            sum.normalized().unwrap_or(first)
+        }
+        (Some(prev), None) => prev.perpendicular(),
+        (None, Some(next)) => next.perpendicular(),
+        (None, None) => Point::new(0.0, 1.0),
+    }
 }
 
 /// Направление движения в указанной точке ломаной.
@@ -286,5 +337,32 @@ mod tests {
         let path = stroke_outline(&points, 10.0);
         assert_eq!(path.contours.len(), 1);
         assert!(path.bounds().is_some());
+    }
+
+    /// Детерминированный росчерок из заданного числа точек.
+    fn stroke_points(count: usize) -> Vec<Point> {
+        (0..count)
+            .map(|index| {
+                let t = index as f32;
+                Point::new(t * 1.5, (t * 0.25).sin() * 20.0)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn parallel_stroke_matches_sequential_bit_for_bit() {
+        let points = stroke_points(1_000);
+        let parallel = stroke_outline(&points, 24.0);
+        let sequential = stroke_outline_sequential(&points, 24.0);
+        assert_eq!(parallel, sequential);
+    }
+
+    #[test]
+    fn short_stroke_matches_sequential_bit_for_bit() {
+        let points = stroke_points(10);
+        assert_eq!(
+            stroke_outline(&points, 24.0),
+            stroke_outline_sequential(&points, 24.0)
+        );
     }
 }

@@ -3,8 +3,13 @@
 //! Операции работают с глифом напрямую; запись в историю (undo/redo)
 //! делает вызывающий код, сохраняя снимок состояния до изменения.
 
+use rayon::prelude::*;
+
 use crate::document::{Element, ElementId, Glyph};
 use crate::geometry::{Bounds, Point};
+
+/// Порог числа элементов глифа, начиная с которого границы считаются параллельно.
+const PARALLEL_MIN_ELEMENTS: usize = 256;
 
 /// Набор выделенных элементов глифа.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -115,15 +120,49 @@ pub fn paste_elements(
 }
 
 /// Общие границы выделенных элементов.
+///
+/// Границы элементов считаются параллельно при большом числе элементов;
+/// результат совпадает с последовательным вариантом
+/// [`selection_bounds_sequential`].
 pub fn selection_bounds(glyph: &Glyph, ids: &[ElementId]) -> Option<Bounds> {
+    let per_element: Vec<Option<Bounds>> = if glyph.elements.len() < PARALLEL_MIN_ELEMENTS {
+        glyph
+            .elements
+            .iter()
+            .map(|element| selected_bounds(element, ids))
+            .collect()
+    } else {
+        glyph
+            .elements
+            .par_iter()
+            .map(|element| selected_bounds(element, ids))
+            .collect()
+    };
+    merge_element_bounds(per_element)
+}
+
+/// Последовательный вариант [`selection_bounds`] — эталон для тестов.
+pub fn selection_bounds_sequential(glyph: &Glyph, ids: &[ElementId]) -> Option<Bounds> {
+    let per_element: Vec<Option<Bounds>> = glyph
+        .elements
+        .iter()
+        .map(|element| selected_bounds(element, ids))
+        .collect();
+    merge_element_bounds(per_element)
+}
+
+/// Границы элемента, если он входит в выделение.
+fn selected_bounds(element: &Element, ids: &[ElementId]) -> Option<Bounds> {
+    if !ids.contains(&element.id) {
+        return None;
+    }
+    element.path.bounds()
+}
+
+/// Объединение границ элементов в порядке элементов глифа.
+fn merge_element_bounds(per_element: Vec<Option<Bounds>>) -> Option<Bounds> {
     let mut result: Option<Bounds> = None;
-    for element in &glyph.elements {
-        if !ids.contains(&element.id) {
-            continue;
-        }
-        let Some(bounds) = element.path.bounds() else {
-            continue;
-        };
+    for bounds in per_element.into_iter().flatten() {
         result = Some(match result {
             Some(current) => Bounds {
                 min: Point::new(
@@ -226,5 +265,32 @@ mod tests {
             elements: vec![Element::new(ElementId(1), ElementKind::Brush, Path::new())],
         };
         assert!(selection_bounds(&glyph, &[ElementId(1)]).is_none());
+    }
+
+    /// Глиф с большим числом элементов — заведомо больше порога параллелизации.
+    fn glyph_with_many_elements(count: usize) -> Glyph {
+        let mut glyph = Glyph::new('C');
+        for index in 0..count {
+            let x = (index % 10) as f32 * 20.0;
+            let y = (index / 10) as f32 * 20.0;
+            glyph.elements.push(Element::new(
+                ElementId(index as u64 + 1),
+                ElementKind::Shape,
+                rectangle(Point::new(x, y), Point::new(x + 10.0, y + 10.0)),
+            ));
+        }
+        glyph
+    }
+
+    #[test]
+    fn parallel_selection_bounds_match_sequential_bit_for_bit() {
+        let glyph = glyph_with_many_elements(300);
+        let ids: Vec<ElementId> = (0..300).map(|index| ElementId(index + 1)).collect();
+        let parallel = selection_bounds(&glyph, &ids).expect("границы вычисляются");
+        let sequential = selection_bounds_sequential(&glyph, &ids).expect("границы вычисляются");
+        assert_eq!(parallel.min.x.to_bits(), sequential.min.x.to_bits());
+        assert_eq!(parallel.min.y.to_bits(), sequential.min.y.to_bits());
+        assert_eq!(parallel.max.x.to_bits(), sequential.max.x.to_bits());
+        assert_eq!(parallel.max.y.to_bits(), sequential.max.y.to_bits());
     }
 }
