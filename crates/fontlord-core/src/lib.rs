@@ -5,5 +5,7 @@
 //! Так его можно тестировать без дисплея и переиспользовать в экспортере шрифтов.
 
 pub mod document;
+pub mod editing;
 pub mod geometry;
 pub mod history;
+pub mod tools;

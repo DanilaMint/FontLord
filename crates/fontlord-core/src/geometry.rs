@@ -12,22 +12,6 @@ pub struct Point {
     pub y: f32,
 }
 
-impl std::ops::Add for Point {
-    type Output = Point;
-
-    fn add(self, other: Point) -> Point {
-        Point::new(self.x + other.x, self.y + other.y)
-    }
-}
-
-impl std::ops::Sub for Point {
-    type Output = Point;
-
-    fn sub(self, other: Point) -> Point {
-        Point::new(self.x - other.x, self.y - other.y)
-    }
-}
-
 impl Point {
     pub const fn new(x: f32, y: f32) -> Self {
         Self { x, y }
@@ -71,6 +55,41 @@ impl Point {
     /// Значение не является конечным числом.
     pub fn is_finite(self) -> bool {
         self.x.is_finite() && self.y.is_finite()
+    }
+
+    /// Расстояние от точки до отрезка.
+    pub fn distance_to_segment(self, a: Point, b: Point) -> f32 {
+        let ab = b - a;
+        let len_sq = ab.x * ab.x + ab.y * ab.y;
+        if len_sq <= f32::EPSILON {
+            return self.distance_to(a);
+        }
+        let t = (((self.x - a.x) * ab.x + (self.y - a.y) * ab.y) / len_sq).clamp(0.0, 1.0);
+        self.distance_to(a + ab.scale(t))
+    }
+}
+
+impl std::ops::Add for Point {
+    type Output = Point;
+
+    fn add(self, other: Point) -> Point {
+        Point::new(self.x + other.x, self.y + other.y)
+    }
+}
+
+impl std::ops::Sub for Point {
+    type Output = Point;
+
+    fn sub(self, other: Point) -> Point {
+        Point::new(self.x - other.x, self.y - other.y)
+    }
+}
+
+impl std::ops::Mul<f32> for Point {
+    type Output = Point;
+
+    fn mul(self, factor: f32) -> Point {
+        Point::new(self.x * factor, self.y * factor)
     }
 }
 
@@ -118,13 +137,14 @@ impl Segment {
         }
     }
 
-    /// Приблизительная длина сегмента (аппроксимация по контрольным точкам).
-    pub fn approximate_length(&self) -> f32 {
-        match *self {
-            Segment::Line(to) => to.length(),
-            Segment::Quad(control, to) => (control.length() + to.length()) * 0.75,
-            Segment::Cubic(c1, c2, to) => (c1.length() + c2.length() + to.length()) * 0.5,
+    /// Разбиение сегмента на ломаную из `steps` частей (без дублирования концов).
+    pub fn flatten(&self, from: Point, steps: u32) -> Vec<Point> {
+        let steps = steps.max(1);
+        let mut points = Vec::with_capacity(steps as usize);
+        for step in 1..=steps {
+            points.push(self.point_at(from, step as f32 / steps as f32));
         }
+        points
     }
 }
 
@@ -153,12 +173,60 @@ impl Contour {
             .unwrap_or(self.start)
     }
 
-    /// Приблизительная длина контура.
-    pub fn approximate_length(&self) -> f32 {
-        self.segments
-            .iter()
-            .map(Segment::approximate_length)
-            .sum()
+    /// Разбиение контура на ломаную (абсолютные координаты).
+    pub fn flatten(&self, steps: u32) -> Vec<Point> {
+        let mut points = vec![self.start];
+        let mut current = self.start;
+        for segment in &self.segments {
+            points.extend(segment.flatten(current, steps));
+            current = segment.end_point();
+        }
+        points
+    }
+
+    /// Опорные точки контура: начало и концы сегментов.
+    ///
+    /// Именно эти точки показываются и перетаскиваются в режиме редактирования
+    /// кривых (инструмент «Bezier»).
+    pub fn node_positions(&self) -> Vec<Point> {
+        let mut nodes = vec![self.start];
+        nodes.extend(self.segments.iter().map(Segment::end_point));
+        nodes
+    }
+
+    /// Перемещение опорной точки контура.
+    ///
+    /// Номер узла соответствует индексу в [`Contour::node_positions`]: `0` —
+    /// начало контура, `i > 0` — конец сегмента `i - 1`. Контрольные точки
+    /// кривых не перемещаются: так форма меняется предсказуемо.
+    ///
+    /// Возвращает `false`, если узла с таким номером нет.
+    pub fn move_node(&mut self, index: usize, delta: Point) -> bool {
+        if index == 0 {
+            self.start = self.start + delta;
+            // Замкнутый контур: начало совпадает с концом последнего сегмента.
+            if self.closed {
+                if let Some(Segment::Line(to)) = self.segments.last_mut() {
+                    *to = *to + delta;
+                } else if let Some(Segment::Quad(_, to)) = self.segments.last_mut() {
+                    *to = *to + delta;
+                } else if let Some(Segment::Cubic(_, _, to)) = self.segments.last_mut() {
+                    *to = *to + delta;
+                }
+            }
+            return true;
+        }
+
+        let segment_index = index - 1;
+        let Some(segment) = self.segments.get_mut(segment_index) else {
+            return false;
+        };
+        match segment {
+            Segment::Line(to) => *to = *to + delta,
+            Segment::Quad(_, to) => *to = *to + delta,
+            Segment::Cubic(_, _, to) => *to = *to + delta,
+        }
+        true
     }
 }
 
@@ -181,6 +249,148 @@ impl Path {
     /// Общее число сегментов во всех контурах.
     pub fn segment_count(&self) -> usize {
         self.contours.iter().map(|c| c.segments.len()).sum()
+    }
+
+    /// Разбиение всех контуров на ломаные.
+    pub fn flatten(&self, steps: u32) -> Vec<Vec<Point>> {
+        self.contours
+            .iter()
+            .map(|contour| contour.flatten(steps))
+            .collect()
+    }
+
+    /// Границы пути; `None`, если в контурах нет ни одной точки.
+    pub fn bounds(&self) -> Option<Bounds> {
+        let mut result: Option<Bounds> = None;
+        for contour in &self.contours {
+            let mut current = contour.start;
+            for segment in &contour.segments {
+                for point in segment.flatten(current, 8) {
+                    result = Some(match result {
+                        Some(bounds) => bounds.expand_to(point),
+                        None => Bounds::from_point(point),
+                    });
+                }
+                current = segment.end_point();
+            }
+            result = Some(match result {
+                Some(bounds) => bounds.expand_to(contour.start),
+                None => Bounds::from_point(contour.start),
+            });
+        }
+        result
+    }
+
+    /// Площадь фигуры по правилу знаков (аппроксимация по ломаным).
+    ///
+    /// `steps` — число отрезков на каждый криволинейный сегмент: чем больше
+    /// значение, тем точнее результат. Используется в тестах и при отладке:
+    /// площадь круга должна быть близка к πr².
+    pub fn signed_area(&self, steps: u32) -> f32 {
+        let mut area = 0.0;
+        for contour in &self.contours {
+            let points = contour.flatten(steps);
+            if points.len() < 3 {
+                continue;
+            }
+            let mut sum = 0.0;
+            for index in 0..points.len() {
+                let current = points[index];
+                let next = points[(index + 1) % points.len()];
+                sum += current.x * next.y - next.x * current.y;
+            }
+            area += sum * 0.5;
+        }
+        area
+    }
+
+    /// Сдвигает все точки пути на указанный вектор.
+    pub fn translate(&mut self, delta: Point) {
+        for contour in &mut self.contours {
+            contour.start = contour.start + delta;
+            for segment in &mut contour.segments {
+                *segment = match *segment {
+                    Segment::Line(to) => Segment::Line(to + delta),
+                    Segment::Quad(control, to) => Segment::Quad(control + delta, to + delta),
+                    Segment::Cubic(c1, c2, to) => {
+                        Segment::Cubic(c1 + delta, c2 + delta, to + delta)
+                    }
+                };
+            }
+        }
+    }
+
+    /// Расстояние от точки до ближайшей кривой пути.
+    /// `None`, если путь пуст.
+    pub fn distance_to_point(&self, point: Point, steps: u32) -> Option<f32> {        let mut best: Option<f32> = None;
+        for contour in &self.contours {
+            let points = contour.flatten(steps);
+            if points.is_empty() {
+                continue;
+            }
+            for index in 0..points.len().saturating_sub(1) {
+                let distance = point.distance_to_segment(points[index], points[index + 1]);
+                best = Some(match best {
+                    Some(current) => current.min(distance),
+                    None => distance,
+                });
+            }
+            if contour.closed && points.len() > 2 {
+                let distance = point.distance_to_segment(points[points.len() - 1], points[0]);
+                best = Some(match best {
+                    Some(current) => current.min(distance),
+                    None => distance,
+                });
+            }
+        }
+        best
+    }
+}
+
+/// Прямоугольник в единицах шрифта.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bounds {
+    pub min: Point,
+    pub max: Point,
+}
+
+impl Bounds {
+    pub fn from_point(point: Point) -> Self {
+        Self {
+            min: point,
+            max: point,
+        }
+    }
+
+    /// Расширяет границы до включения точки.
+    pub fn expand_to(&self, point: Point) -> Bounds {
+        Bounds {
+            min: Point::new(self.min.x.min(point.x), self.min.y.min(point.y)),
+            max: Point::new(self.max.x.max(point.x), self.max.y.max(point.y)),
+        }
+    }
+
+    pub fn width(&self) -> f32 {
+        self.max.x - self.min.x
+    }
+
+    pub fn height(&self) -> f32 {
+        self.max.y - self.min.y
+    }
+
+    pub fn center(&self) -> Point {
+        Point::new(
+            (self.min.x + self.max.x) * 0.5,
+            (self.min.y + self.max.y) * 0.5,
+        )
+    }
+
+    /// Содержит ли прямоугольник точку (с допуском).
+    pub fn contains(&self, point: Point, tolerance: f32) -> bool {
+        point.x >= self.min.x - tolerance
+            && point.x <= self.max.x + tolerance
+            && point.y >= self.min.y - tolerance
+            && point.y <= self.max.y + tolerance
     }
 }
 
@@ -207,5 +417,53 @@ mod tests {
     fn empty_path_is_empty() {
         assert!(Path::new().is_empty());
         assert_eq!(Path::new().segment_count(), 0);
+    }
+
+    #[test]
+    fn distance_to_segment_is_measured_to_the_line() {
+        let a = Point::new(0.0, 0.0);
+        let b = Point::new(10.0, 0.0);
+        assert!((Point::new(5.0, 3.0).distance_to_segment(a, b) - 3.0).abs() < 1e-6);
+        assert!((Point::new(-4.0, 0.0).distance_to_segment(a, b) - 4.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn nodes_can_be_moved_for_bezier_editing() {
+        let mut contour = Contour::new(Point::new(0.0, 0.0));
+        contour.segments.push(Segment::Line(Point::new(100.0, 0.0)));
+        contour.segments.push(Segment::Line(Point::new(100.0, 100.0)));
+        contour.closed = true;
+
+        let nodes = contour.node_positions();
+        assert_eq!(nodes.len(), 3);
+        assert_eq!(nodes[1], Point::new(100.0, 0.0));
+
+        assert!(contour.move_node(1, Point::new(10.0, -20.0)));
+        assert_eq!(contour.node_positions()[1], Point::new(110.0, -20.0));
+        assert_eq!(contour.end_point(), Point::new(100.0, 100.0));
+
+        assert!(!contour.move_node(99, Point::new(1.0, 1.0)));
+    }
+
+    #[test]
+    fn moving_start_node_of_closed_contour_moves_last_segment_end() {
+        let mut contour = Contour::new(Point::new(0.0, 0.0));
+        contour.segments.push(Segment::Line(Point::new(50.0, 50.0)));
+        contour.closed = true;
+
+        assert!(contour.move_node(0, Point::new(5.0, 5.0)));
+        assert_eq!(contour.start, Point::new(5.0, 5.0));
+        assert_eq!(contour.end_point(), Point::new(55.0, 55.0));
+    }
+
+    #[test]
+    fn bounds_cover_all_contours() {        let mut path = Path::new();
+        let mut contour = Contour::new(Point::new(0.0, 0.0));
+        contour.segments.push(Segment::Line(Point::new(10.0, 20.0)));
+        path.contours.push(contour);
+
+        let bounds = path.bounds().expect("границы вычисляются");
+        assert_eq!(bounds.min, Point::new(0.0, 0.0));
+        assert_eq!(bounds.max, Point::new(10.0, 20.0));
     }
 }

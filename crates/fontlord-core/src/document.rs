@@ -62,6 +62,56 @@ impl Glyph {
             elements: Vec::new(),
         }
     }
+
+    /// Добавляет элемент в глиф; пустой путь игнорируется.
+    ///
+    /// Возвращает идентификатор добавленного элемента.
+    pub fn add_element(
+        &mut self,
+        kind: ElementKind,
+        path: Path,
+        next_id: &mut u64,
+    ) -> Option<ElementId> {
+        if path.is_empty() {
+            return None;
+        }
+        let id = ElementId::next(next_id);
+        self.elements.push(Element::new(id, kind, path));
+        Some(id)
+    }
+
+    /// Границы всех элементов глифа.
+    pub fn bounds(&self) -> Option<crate::geometry::Bounds> {
+        let mut result: Option<crate::geometry::Bounds> = None;
+        for element in &self.elements {
+            let Some(bounds) = element.path.bounds() else {
+                continue;
+            };
+            result = Some(match result {
+                Some(current) => crate::geometry::Bounds {
+                    min: crate::geometry::Point::new(
+                        current.min.x.min(bounds.min.x),
+                        current.min.y.min(bounds.min.y),
+                    ),
+                    max: crate::geometry::Point::new(
+                        current.max.x.max(bounds.max.x),
+                        current.max.y.max(bounds.max.y),
+                    ),
+                },
+                None => bounds,
+            });
+        }
+        result
+    }
+
+    /// Пересчитывает ширину продвижения по границам глифа.
+    pub fn update_advance_width(&mut self, side_bearing: u16) {
+        let Some(bounds) = self.bounds() else {
+            self.advance_width = side_bearing * 2;
+            return;
+        };
+        self.advance_width = (bounds.max.x.max(0.0) + side_bearing as f32).round() as u16;
+    }
 }
 
 /// Лигатура — последовательность символов, отрисованная одним глифом.
@@ -185,5 +235,30 @@ mod tests {
         assert_eq!(project.units_per_em, 1000);
         assert!(project.ascender > 0);
         assert!(project.descender < 0);
+    }
+
+    #[test]
+    fn empty_path_is_not_added_to_glyph() {
+        let mut glyph = Glyph::new('A');
+        let mut next_id = 0;
+        assert_eq!(
+            glyph.add_element(ElementKind::Brush, Path::new(), &mut next_id),
+            None
+        );
+        assert!(glyph.elements.is_empty());
+    }
+
+    #[test]
+    fn advance_width_follows_glyph_bounds() {
+        let mut glyph = Glyph::new('A');
+        let mut next_id = 0;
+        let path = crate::tools::shapes::rectangle(
+            crate::geometry::Point::new(0.0, 0.0),
+            crate::geometry::Point::new(300.0, 700.0),
+        );
+        glyph.add_element(ElementKind::Shape, path, &mut next_id);
+        glyph.update_advance_width(50);
+        assert_eq!(glyph.advance_width, 350);
+        assert_eq!(glyph.bounds().expect("границы").max.x, 300.0);
     }
 }

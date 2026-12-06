@@ -1,0 +1,230 @@
+//! Выделение элементов глифа и операции над выделением.
+//!
+//! Операции работают с глифом напрямую; запись в историю (undo/redo)
+//! делает вызывающий код, сохраняя снимок состояния до изменения.
+
+use crate::document::{Element, ElementId, Glyph};
+use crate::geometry::{Bounds, Point};
+
+/// Набор выделенных элементов глифа.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Selection {
+    ids: Vec<ElementId>,
+}
+
+impl Selection {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.ids.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.ids.len()
+    }
+
+    /// Идентификаторы выделенных элементов.
+    pub fn ids(&self) -> &[ElementId] {
+        &self.ids
+    }
+
+    /// Содержит ли элемент выделение.
+    pub fn contains(&self, id: ElementId) -> bool {
+        self.ids.contains(&id)
+    }
+
+    /// Заменяет выделение одним элементом.
+    pub fn select_only(&mut self, id: ElementId) {
+        self.ids.clear();
+        self.ids.push(id);
+    }
+
+    /// Добавляет элемент в выделение, если его ещё нет.
+    pub fn add(&mut self, id: ElementId) {
+        if !self.contains(id) {
+            self.ids.push(id);
+        }
+    }
+
+    /// Переключает состояние элемента в выделении.
+    pub fn toggle(&mut self, id: ElementId) {
+        if let Some(position) = self.ids.iter().position(|current| *current == id) {
+            self.ids.remove(position);
+        } else {
+            self.ids.push(id);
+        }
+    }
+
+    /// Снимает выделение.
+    pub fn clear(&mut self) {
+        self.ids.clear();
+    }
+}
+
+/// Выделяет все элементы глифа.
+pub fn select_all(glyph: &Glyph) -> Selection {
+    Selection {
+        ids: glyph.elements.iter().map(|element| element.id).collect(),
+    }
+}
+
+/// Сдвигает выделенные элементы на указанный вектор.
+pub fn move_elements(glyph: &mut Glyph, ids: &[ElementId], delta: Point) {
+    for element in &mut glyph.elements {
+        if ids.contains(&element.id) {
+            element.path.translate(delta);
+        }
+    }
+}
+
+/// Удаляет выделенные элементы; возвращает количество удалённых.
+pub fn delete_elements(glyph: &mut Glyph, ids: &[ElementId]) -> usize {
+    let before = glyph.elements.len();
+    glyph.elements.retain(|element| !ids.contains(&element.id));
+    before - glyph.elements.len()
+}
+
+/// Копирует выделенные элементы (глубокое копирование путей).
+pub fn copy_elements(glyph: &Glyph, ids: &[ElementId]) -> Vec<Element> {
+    glyph
+        .elements
+        .iter()
+        .filter(|element| ids.contains(&element.id))
+        .cloned()
+        .collect()
+}
+
+/// Вставляет скопированные элементы со сдвигом и возвращает их новые идентификаторы.
+pub fn paste_elements(
+    glyph: &mut Glyph,
+    elements: Vec<Element>,
+    offset: Point,
+    next_id: &mut u64,
+) -> Vec<ElementId> {
+    let mut inserted = Vec::with_capacity(elements.len());
+    for mut element in elements {
+        let id = ElementId::next(next_id);
+        element.id = id;
+        element.path.translate(offset);
+        glyph.elements.push(element);
+        inserted.push(id);
+    }
+    inserted
+}
+
+/// Общие границы выделенных элементов.
+pub fn selection_bounds(glyph: &Glyph, ids: &[ElementId]) -> Option<Bounds> {
+    let mut result: Option<Bounds> = None;
+    for element in &glyph.elements {
+        if !ids.contains(&element.id) {
+            continue;
+        }
+        let Some(bounds) = element.path.bounds() else {
+            continue;
+        };
+        result = Some(match result {
+            Some(current) => Bounds {
+                min: Point::new(
+                    current.min.x.min(bounds.min.x),
+                    current.min.y.min(bounds.min.y),
+                ),
+                max: Point::new(
+                    current.max.x.max(bounds.max.x),
+                    current.max.y.max(bounds.max.y),
+                ),
+            },
+            None => bounds,
+        });
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::document::ElementKind;
+    use crate::geometry::Path;
+    use crate::tools::shapes::rectangle;
+
+    fn glyph_with_two_elements() -> Glyph {
+        let mut glyph = Glyph::new('A');
+        glyph.elements.push(Element::new(
+            ElementId(1),
+            ElementKind::Shape,
+            rectangle(Point::new(0.0, 0.0), Point::new(100.0, 100.0)),
+        ));
+        glyph.elements.push(Element::new(
+            ElementId(2),
+            ElementKind::Shape,
+            rectangle(Point::new(200.0, 0.0), Point::new(300.0, 100.0)),
+        ));
+        glyph
+    }
+
+    #[test]
+    fn selection_toggles_elements() {
+        let mut selection = Selection::new();
+        selection.toggle(ElementId(1));
+        assert!(selection.contains(ElementId(1)));
+        assert_eq!(selection.len(), 1);
+        selection.toggle(ElementId(1));
+        assert!(selection.is_empty());
+    }
+
+    #[test]
+    fn move_elements_shifts_only_selected_ones() {
+        let mut glyph = glyph_with_two_elements();
+        move_elements(&mut glyph, &[ElementId(1)], Point::new(10.0, 20.0));
+        let first = glyph.elements[0].path.bounds().expect("bounds");
+        let second = glyph.elements[1].path.bounds().expect("bounds");
+        assert_eq!(first.min, Point::new(10.0, 20.0));
+        assert_eq!(second.min, Point::new(200.0, 0.0));
+    }
+
+    #[test]
+    fn delete_elements_removes_selected_ones() {
+        let mut glyph = glyph_with_two_elements();
+        let removed = delete_elements(&mut glyph, &[ElementId(1)]);
+        assert_eq!(removed, 1);
+        assert_eq!(glyph.elements.len(), 1);
+    }
+
+    #[test]
+    fn paste_creates_new_ids_and_offset() {
+        let mut glyph = glyph_with_two_elements();
+        let copied = copy_elements(&glyph, &[ElementId(1)]);
+        let mut next_id = 2;
+        let inserted = paste_elements(&mut glyph, copied, Point::new(5.0, 5.0), &mut next_id);
+        assert_eq!(inserted, vec![ElementId(3)]);
+        assert_eq!(glyph.elements.len(), 3);
+        let pasted = glyph.elements[2].path.bounds().expect("bounds");
+        assert_eq!(pasted.min, Point::new(5.0, 5.0));
+    }
+
+    #[test]
+    fn selection_bounds_cover_all_selected_elements() {
+        let glyph = glyph_with_two_elements();
+        let bounds = selection_bounds(&glyph, &[ElementId(1), ElementId(2)]).expect("bounds");
+        assert_eq!(bounds.min, Point::new(0.0, 0.0));
+        assert_eq!(bounds.max, Point::new(300.0, 100.0));
+    }
+
+    #[test]
+    fn select_all_covers_every_element() {
+        let glyph = glyph_with_two_elements();
+        assert_eq!(select_all(&glyph).len(), 2);
+    }
+
+    #[test]
+    fn empty_path_element_has_no_bounds() {
+        let glyph = Glyph {
+            codepoint: 'B',
+            name: "B".into(),
+            advance_width: 0,
+            elements: vec![Element::new(ElementId(1), ElementKind::Brush, Path::new())],
+        };
+        assert!(selection_bounds(&glyph, &[ElementId(1)]).is_none());
+    }
+}
