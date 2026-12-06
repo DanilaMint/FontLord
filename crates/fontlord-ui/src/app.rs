@@ -213,6 +213,23 @@ impl RootView {
         }
     }
 
+    /// Переносит панель в следующую область дока.
+    pub fn move_panel_to_next_region(&mut self, panel: PanelId) {
+        let current = if self.layout.left.contains(&panel) {
+            DockRegion::Left
+        } else if self.layout.center.contains(&panel) {
+            DockRegion::Center
+        } else {
+            DockRegion::Right
+        };
+        let target = match current {
+            DockRegion::Left => DockRegion::Center,
+            DockRegion::Center => DockRegion::Right,
+            DockRegion::Right => DockRegion::Left,
+        };
+        self.layout.move_panel(panel, target);
+    }
+
     /// Показывает уведомление в статус-баре.
     fn notify(&mut self, cx: &mut Context<Self>, message: String) {
         self.state.update(cx, |state, _| {
@@ -325,6 +342,7 @@ impl RootView {
         let title = self.localizer.t(panel.title_key());
         let state = self.state.clone();
         let float_state = self.state.clone();
+        let move_entity: Entity<Self> = cx.entity();
 
         div()
             .flex()
@@ -345,15 +363,35 @@ impl RootView {
                     .child(title)
                     .child(
                         div()
-                            .id(SharedString::from(format!("panel-float-{:?}", panel)))
-                            .px_2()
-                            .rounded_sm()
-                            .cursor_pointer()
-                            .hover(|style| style.bg(theme.elevated))
-                            .on_click(move |_, window, cx| {
-                                open_panel_window(panel, float_state.clone(), window, cx);
-                            })
-                            .child("⇱"),
+                            .flex()
+                            .flex_row()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .id(SharedString::from(format!("panel-move-{:?}", panel)))
+                                    .px_2()
+                                    .rounded_sm()
+                                    .cursor_pointer()
+                                    .hover(|style| style.bg(theme.elevated))
+                                    .on_click(move |_, _, cx| {
+                                        move_entity.update(cx, |view, _| {
+                                            view.move_panel_to_next_region(panel);
+                                        });
+                                    })
+                                    .child("⇄"),
+                            )
+                            .child(
+                                div()
+                                    .id(SharedString::from(format!("panel-float-{:?}", panel)))
+                                    .px_2()
+                                    .rounded_sm()
+                                    .cursor_pointer()
+                                    .hover(|style| style.bg(theme.elevated))
+                                    .on_click(move |_, window, cx| {
+                                        open_panel_window(panel, float_state.clone(), window, cx);
+                                    })
+                                    .child("⇱"),
+                            ),
                     ),
             )
             .child(crate::panels::render_panel(panel, &state, window, cx))
