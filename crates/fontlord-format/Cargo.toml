@@ -17,6 +17,8 @@ thiserror = { workspace = true }
 zip = { workspace = true }
 write-fonts = { workspace = true }
 read-fonts = { workspace = true }
+flate2 = "1.1.11"
+brotli = "9.1.5"
 
 [dev-dependencies]
 tempfile = { workspace = true }

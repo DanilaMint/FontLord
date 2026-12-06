@@ -4,4 +4,5 @@
 //! шрифтов в TTF/OTF/WOFF/WOFF2/EOT и декомпиляцию готовых шрифтов
 //! в глифы проекта. Зависит только от `fontlord-core`, без GUI.
 
+pub mod export;
 pub mod project_io;
