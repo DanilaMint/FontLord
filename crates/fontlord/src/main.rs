@@ -1,7 +1,7 @@
 //! Точка входа FontLord: инициализация приложения и открытие главного окна.
 
-use gpui::{App, AppContext, Application, Bounds, WindowBounds, WindowOptions, size};
 use gpui::px;
+use gpui::{App, AppContext, Application, Bounds, WindowBounds, WindowOptions, size};
 
 use fontlord_core::document::Language;
 use fontlord_ui::app::RootView;

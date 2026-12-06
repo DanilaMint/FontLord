@@ -49,9 +49,12 @@ pub fn stroke_outline(points: &[Point], width: f32) -> Path {
     }
     // Полукруг на конце.
     let end_angle = angle_of(normals[points.len() - 1]);
-    contour
-        .segments
-        .extend(arc_segments(points[points.len() - 1], half_width, end_angle, turn_sign));
+    contour.segments.extend(arc_segments(
+        points[points.len() - 1],
+        half_width,
+        end_angle,
+        turn_sign,
+    ));
     // Правая сторона: от конца к началу.
     for index in (0..right.len() - 1).rev() {
         contour.segments.push(Segment::Line(right[index]));
@@ -139,8 +142,7 @@ fn normals_for(points: &[Point]) -> Vec<Point> {
                     let first = prev.perpendicular();
                     let second = next.perpendicular();
                     let sum = first + second;
-                    sum.normalized()
-                        .unwrap_or(first)
+                    sum.normalized().unwrap_or(first)
                 }
                 (Some(prev), None) => prev.perpendicular(),
                 (None, Some(next)) => next.perpendicular(),
@@ -158,16 +160,18 @@ fn direction_at(points: &[Point], index: usize) -> Point {
     } else {
         current
     };
-    let previous = if index > 0 { points[index - 1] } else { current };
+    let previous = if index > 0 {
+        points[index - 1]
+    } else {
+        current
+    };
 
     let forward = next - current;
     if forward.length() > f32::EPSILON {
         return forward.normalized().unwrap_or(Point::new(1.0, 0.0));
     }
     let backward = current - previous;
-    backward
-        .normalized()
-        .unwrap_or(Point::new(1.0, 0.0))
+    backward.normalized().unwrap_or(Point::new(1.0, 0.0))
 }
 
 /// Знак поворота между направлением и нормалью.
@@ -196,13 +200,7 @@ fn arc_segments(center: Point, radius: f32, start_angle: f32, sign: f32) -> Vec<
 /// Кубическая аппроксимация дуги (угол не больше 90°).
 ///
 /// `sign` задаёт направление обхода: `1` — угол растёт, `-1` — убывает.
-fn cubic_arc(
-    center: Point,
-    radius: f32,
-    from_angle: f32,
-    to_angle: f32,
-    sign: f32,
-) -> Segment {
+fn cubic_arc(center: Point, radius: f32, from_angle: f32, to_angle: f32, sign: f32) -> Segment {
     let start = center + Point::new(from_angle.cos(), from_angle.sin()) * radius;
     let end = center + Point::new(to_angle.cos(), to_angle.sin()) * radius;
     let start_tangent = tangent(from_angle, sign);

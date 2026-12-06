@@ -25,10 +25,18 @@ pub fn rectangle(corner_a: Point, corner_b: Point) -> Path {
     let max_y = corner_a.y.max(corner_b.y);
 
     let mut contour = Contour::new(Point::new(min_x, min_y));
-    contour.segments.push(Segment::Line(Point::new(max_x, min_y)));
-    contour.segments.push(Segment::Line(Point::new(max_x, max_y)));
-    contour.segments.push(Segment::Line(Point::new(min_x, max_y)));
-    contour.segments.push(Segment::Line(Point::new(min_x, min_y)));
+    contour
+        .segments
+        .push(Segment::Line(Point::new(max_x, min_y)));
+    contour
+        .segments
+        .push(Segment::Line(Point::new(max_x, max_y)));
+    contour
+        .segments
+        .push(Segment::Line(Point::new(min_x, max_y)));
+    contour
+        .segments
+        .push(Segment::Line(Point::new(min_x, min_y)));
     contour.closed = true;
 
     Path {
@@ -51,10 +59,7 @@ pub fn triangle(first: Point, second: Point, third: Point) -> Path {
 
 /// Овал (эллипс) по двум крайним точкам.
 pub fn ellipse(bound_a: Point, bound_b: Point) -> Path {
-    let center = Point::new(
-        (bound_a.x + bound_b.x) * 0.5,
-        (bound_a.y + bound_b.y) * 0.5,
-    );
+    let center = Point::new((bound_a.x + bound_b.x) * 0.5, (bound_a.y + bound_b.y) * 0.5);
     let radius_x = (bound_b.x - bound_a.x).abs() * 0.5;
     let radius_y = (bound_b.y - bound_a.y).abs() * 0.5;
     if radius_x <= 0.0 || radius_y <= 0.0 {
@@ -112,7 +117,11 @@ mod tests {
 
     #[test]
     fn triangle_area_matches_formula() {
-        let path = triangle(Point::new(0.0, 0.0), Point::new(100.0, 0.0), Point::new(0.0, 100.0));
+        let path = triangle(
+            Point::new(0.0, 0.0),
+            Point::new(100.0, 0.0),
+            Point::new(0.0, 100.0),
+        );
         assert!((path.signed_area(128).abs() - 5000.0).abs() < 1.0);
     }
 

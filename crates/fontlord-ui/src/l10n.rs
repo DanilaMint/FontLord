@@ -25,7 +25,9 @@ impl Localizer {
             .map_err(|(_, errors)| format!("ошибка разбора перевода: {errors:?}"))?;
         bundle
             .add_resource(resource)
-            .map_err(|errors: Vec<FluentError>| format!("ошибка добавления перевода: {errors:?}"))?;
+            .map_err(|errors: Vec<FluentError>| {
+                format!("ошибка добавления перевода: {errors:?}")
+            })?;
 
         Ok(Self { bundle })
     }

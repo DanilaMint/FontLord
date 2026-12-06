@@ -18,7 +18,9 @@ fn menus_are_built_for_both_languages(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn theme_and_language_can_be_switched(cx: &mut TestAppContext) {
-    let view = cx.add_window_view(|_, _| RootView::new(Language::English)).0;
+    let view = cx
+        .add_window_view(|_, _| RootView::new(Language::English))
+        .0;
 
     view.update(cx, |view, _| {
         view.set_theme(ThemeKind::Dark);

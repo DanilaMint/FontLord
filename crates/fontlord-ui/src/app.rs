@@ -1,7 +1,9 @@
 //! Корневой вид приложения: меню-бар и док из трёх областей.
 
 use gpui::prelude::*;
-use gpui::{Context, Entity, InteractiveElement, IntoElement, Render, SharedString, Window, div, px};
+use gpui::{
+    Context, Entity, InteractiveElement, IntoElement, Render, SharedString, Window, div, px,
+};
 
 use fontlord_core::document::{Language, ThemeKind};
 
@@ -106,7 +108,11 @@ impl RootView {
                     .rounded_md()
                     .text_sm()
                     .text_color(if is_open { theme.accent } else { theme.text })
-                    .bg(if is_open { theme.surface } else { theme.elevated })
+                    .bg(if is_open {
+                        theme.surface
+                    } else {
+                        theme.elevated
+                    })
                     .cursor_pointer()
                     .on_click(move |_, _, cx| {
                         click_entity.update(cx, |view, _| {

@@ -56,11 +56,7 @@ pub fn point_in_polygon(points: &[Point], point: Point) -> bool {
 }
 
 /// Индексы элементов, по которым попадает точка.
-pub fn elements_at(
-    elements: &[Element],
-    point: Point,
-    tolerance: f32,
-) -> Vec<&Element> {
+pub fn elements_at(elements: &[Element], point: Point, tolerance: f32) -> Vec<&Element> {
     elements
         .iter()
         .filter(|element| hit_test_element(element, point, tolerance))

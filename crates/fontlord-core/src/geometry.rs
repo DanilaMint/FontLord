@@ -130,8 +130,14 @@ impl Segment {
             Segment::Cubic(c1, c2, to) => {
                 let mt = 1.0 - t;
                 Point::new(
-                    mt * mt * mt * from.x + 3.0 * mt * mt * t * c1.x + 3.0 * mt * t * t * c2.x + t * t * t * to.x,
-                    mt * mt * mt * from.y + 3.0 * mt * mt * t * c1.y + 3.0 * mt * t * t * c2.y + t * t * t * to.y,
+                    mt * mt * mt * from.x
+                        + 3.0 * mt * mt * t * c1.x
+                        + 3.0 * mt * t * t * c2.x
+                        + t * t * t * to.x,
+                    mt * mt * mt * from.y
+                        + 3.0 * mt * mt * t * c1.y
+                        + 3.0 * mt * t * t * c2.y
+                        + t * t * t * to.y,
                 )
             }
         }
@@ -243,7 +249,9 @@ impl Path {
 
     /// Путь без контуров считается пустым и не попадает в документ.
     pub fn is_empty(&self) -> bool {
-        self.contours.iter().all(|contour| contour.segments.is_empty())
+        self.contours
+            .iter()
+            .all(|contour| contour.segments.is_empty())
     }
 
     /// Общее число сегментов во всех контурах.
@@ -322,7 +330,8 @@ impl Path {
 
     /// Расстояние от точки до ближайшей кривой пути.
     /// `None`, если путь пуст.
-    pub fn distance_to_point(&self, point: Point, steps: u32) -> Option<f32> {        let mut best: Option<f32> = None;
+    pub fn distance_to_point(&self, point: Point, steps: u32) -> Option<f32> {
+        let mut best: Option<f32> = None;
         for contour in &self.contours {
             let points = contour.flatten(steps);
             if points.is_empty() {
@@ -409,7 +418,9 @@ mod tests {
     #[test]
     fn normalized_of_zero_vector_is_none() {
         assert!(Point::new(0.0, 0.0).normalized().is_none());
-        let n = Point::new(3.0, 4.0).normalized().expect("вектор не нулевой");
+        let n = Point::new(3.0, 4.0)
+            .normalized()
+            .expect("вектор не нулевой");
         assert!((n.length() - 1.0).abs() < 1e-6);
     }
 
@@ -431,7 +442,9 @@ mod tests {
     fn nodes_can_be_moved_for_bezier_editing() {
         let mut contour = Contour::new(Point::new(0.0, 0.0));
         contour.segments.push(Segment::Line(Point::new(100.0, 0.0)));
-        contour.segments.push(Segment::Line(Point::new(100.0, 100.0)));
+        contour
+            .segments
+            .push(Segment::Line(Point::new(100.0, 100.0)));
         contour.closed = true;
 
         let nodes = contour.node_positions();
@@ -457,7 +470,8 @@ mod tests {
     }
 
     #[test]
-    fn bounds_cover_all_contours() {        let mut path = Path::new();
+    fn bounds_cover_all_contours() {
+        let mut path = Path::new();
         let mut contour = Contour::new(Point::new(0.0, 0.0));
         contour.segments.push(Segment::Line(Point::new(10.0, 20.0)));
         path.contours.push(contour);

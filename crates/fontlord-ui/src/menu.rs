@@ -279,7 +279,11 @@ pub fn build_menus(localizer: &Localizer) -> Vec<Menu> {
                     Some("Alt+L"),
                     MenuAction::SetTool(ToolId::Line),
                 ),
-                MenuItem::new(localizer.t("tool-circle"), None, MenuAction::SetTool(ToolId::Circle)),
+                MenuItem::new(
+                    localizer.t("tool-circle"),
+                    None,
+                    MenuAction::SetTool(ToolId::Circle),
+                ),
                 MenuItem::new(
                     localizer.t("tool-rectangle"),
                     None,
