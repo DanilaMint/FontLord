@@ -11,11 +11,15 @@ use write_fonts::tables::maxp::Maxp;
 use write_fonts::tables::name::{Name, NameRecord};
 use write_fonts::tables::os2::Os2;
 use write_fonts::tables::post::Post;
+use rayon::prelude::*;
 use write_fonts::types::{FWord, Fixed, GlyphId, LongDateTime, NameId, Tag, UfWord};
 
 use super::curves::QuadBounds;
 use super::plan::{FontPlan, GlyphPlan};
-use super::ExportError;
+use super::{BuildMode, ExportError};
+
+/// Порог числа глифов, после которого их сборка идёт параллельно.
+const PARALLEL_MIN_GLYPHS: usize = 64;
 
 /// Таблицы `glyf` и `loca` вместе с форматом `loca`.
 pub struct GlyfTables {
@@ -247,11 +251,13 @@ pub fn build_post(plan: &FontPlan) -> Post {
 
 /// Таблицы `glyf` и `loca`.
 pub fn build_glyf(plan: &FontPlan) -> Result<GlyfTables, ExportError> {
+    // Глифы собираются независимо друг от друга; сборщик `glyf` требует
+    // строгого порядка, поэтому в него глифы добавляются последовательно.
+    let simple_glyphs = build_simple_glyphs(plan);
     let mut builder = GlyfLocaBuilder::new();
-    for (index, glyph) in plan.glyphs.iter().enumerate() {
-        let simple = build_simple_glyph(glyph);
+    for (index, simple) in simple_glyphs.iter().enumerate() {
         builder
-            .add_glyph(&simple)
+            .add_glyph(simple)
             .map_err(|error| ExportError::Font(format!("глиф №{}: {}", index, error)))?;
     }
     let (glyf, loca, format) = builder.build();
@@ -263,6 +269,19 @@ pub fn build_glyf(plan: &FontPlan) -> Result<GlyfTables, ExportError> {
             write_fonts::tables::loca::LocaFormat::Long => 1,
         },
     })
+}
+
+/// Строит простые глифы шрифта, при необходимости параллельно.
+fn build_simple_glyphs(plan: &FontPlan) -> Vec<SimpleGlyph> {
+    let parallel = plan.mode == BuildMode::Parallel && plan.glyphs.len() >= PARALLEL_MIN_GLYPHS;
+    if parallel {
+        plan.glyphs
+            .par_iter()
+            .map(build_simple_glyph)
+            .collect()
+    } else {
+        plan.glyphs.iter().map(build_simple_glyph).collect()
+    }
 }
 
 /// Простой глиф из квадратичных контуров.

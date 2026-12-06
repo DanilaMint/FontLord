@@ -12,6 +12,7 @@
 //! квадратичных кривых с теми же концами.
 
 use fontlord_core::geometry::{Contour, Path, Point, Segment};
+use rayon::prelude::*;
 
 /// Точка квадратичного контура.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -39,6 +40,9 @@ const SAME_POINT_EPSILON: f32 = 0.01;
 
 /// Число шагов при разбиении кривой на ломаную (для вычисления границ).
 const FLATTEN_STEPS: u32 = 16;
+
+/// Порог числа контуров, после которого перевод распараллеливается.
+const PARALLEL_MIN_CONTOURS: usize = 16;
 
 /// Сравнивает точки с допуском.
 fn points_equal(a: Point, b: Point) -> bool {
@@ -148,6 +152,46 @@ pub fn convert_path(path: &Path) -> Vec<QuadContour> {
         .map(convert_contour)
         .filter(|contour| contour.len() >= 2)
         .collect()
+}
+
+/// Переводит контуры пути в квадратичные и одновременно считает их границы.
+///
+/// Границы объединяются последовательно, поэтому результат не зависит от
+/// порядка обработки контуров. При `parallel` контуры переводятся и
+/// измеряются параллельно, но порядок результата сохраняется.
+pub fn convert_path_with_bounds(path: &Path, parallel: bool) -> (Vec<QuadContour>, Option<QuadBounds>) {
+    let converted: Vec<(QuadContour, Option<QuadBounds>)> = if parallel
+        && path.contours.len() >= PARALLEL_MIN_CONTOURS
+    {
+        path.contours
+            .par_iter()
+            .map(|contour| {
+                let points = convert_contour(contour);
+                let bounds = contour_bounds(&points);
+                (points, bounds)
+            })
+            .collect()
+    } else {
+        path.contours
+            .iter()
+            .map(|contour| {
+                let points = convert_contour(contour);
+                let bounds = contour_bounds(&points);
+                (points, bounds)
+            })
+            .collect()
+    };
+
+    let mut contours = Vec::with_capacity(converted.len());
+    let mut bounds: Option<QuadBounds> = None;
+    for (points, contour_bounds_value) in converted {
+        if points.len() < 2 {
+            continue;
+        }
+        contours.push(points);
+        bounds = union_bounds(bounds, contour_bounds_value);
+    }
+    (contours, bounds)
 }
 
 /// Один сегмент квадратичного контура.

@@ -2,8 +2,8 @@
 
 mod support;
 
-use fontlord_core::document::ElementKind;
-use fontlord_core::geometry::Segment;
+use fontlord_core::document::{Element, ElementId, ElementKind, Glyph, Project};
+use fontlord_core::geometry::{Contour, Path, Point, Segment};
 use fontlord_format::decompile::{
     DecompileError, DecompileFormat, decompile_font, decompile_font_from_file,
 };
@@ -314,4 +314,195 @@ fn error_message_mentions_format() {
         DecompileError::Parse { .. } | DecompileError::InvalidFont(_)
     ));
     assert!(!error.to_string().is_empty());
+}
+
+/// Проект с заданным числом глифов (для проверки параллельного пути).
+fn project_with_glyphs(count: usize) -> Project {
+    let mut project = Project {
+        name: "Parity".to_string(),
+        units_per_em: 1000,
+        ascender: 800,
+        descender: -200,
+        ..Project::default()
+    };
+    for index in 0..count {
+        let codepoint = char::from_u32(0x0100 + index as u32).unwrap_or('?');
+        let mut glyph = Glyph::new(codepoint);
+        glyph.advance_width = 600;
+
+        let x = (index % 16) as f32 * 40.0;
+        let mut rectangle = Contour::new(Point::new(x, 0.0));
+        rectangle.segments.push(Segment::Line(Point::new(x + 20.0, 0.0)));
+        rectangle
+            .segments
+            .push(Segment::Cubic(
+                Point::new(x + 30.0, 20.0),
+                Point::new(x + 10.0, 40.0),
+                Point::new(x + 20.0, 60.0),
+            ));
+        rectangle.segments.push(Segment::Line(Point::new(x, 60.0)));
+        rectangle.closed = true;
+
+        let mut path = Path::new();
+        path.contours.push(rectangle);
+        glyph.elements.push(Element::new(
+            ElementId(index as u64 + 1),
+            ElementKind::Shape,
+            path,
+        ));
+        project.glyphs.push(glyph);
+    }
+    project
+}
+
+/// Сравнивает точки побитово (`f32` через `to_bits`).
+fn assert_point_eq(a: Point, b: Point) {
+    assert_eq!(a.x.to_bits(), b.x.to_bits(), "x: {a:?} != {b:?}");
+    assert_eq!(a.y.to_bits(), b.y.to_bits(), "y: {a:?} != {b:?}");
+}
+
+/// Сравнивает сегменты побитово.
+fn assert_segment_eq(a: Segment, b: Segment) {
+    match (a, b) {
+        (Segment::Line(a), Segment::Line(b)) => assert_point_eq(a, b),
+        (Segment::Quad(ac, a), Segment::Quad(bc, b)) => {
+            assert_point_eq(ac, bc);
+            assert_point_eq(a, b);
+        }
+        (Segment::Cubic(ac1, ac2, a), Segment::Cubic(bc1, bc2, b)) => {
+            assert_point_eq(ac1, bc1);
+            assert_point_eq(ac2, bc2);
+            assert_point_eq(a, b);
+        }
+        (a, b) => panic!("разные сегменты: {a:?} и {b:?}"),
+    }
+}
+
+/// Сравнивает проекты побитово.
+fn assert_projects_eq(a: &Project, b: &Project) {
+    assert_eq!(a.name, b.name);
+    assert_eq!(a.units_per_em, b.units_per_em);
+    assert_eq!(a.ascender, b.ascender);
+    assert_eq!(a.descender, b.descender);
+    assert_eq!(a.glyphs.len(), b.glyphs.len(), "число глифов");
+    for (glyph_a, glyph_b) in a.glyphs.iter().zip(b.glyphs.iter()) {
+        assert_eq!(glyph_a.codepoint, glyph_b.codepoint, "код символа");
+        assert_eq!(glyph_a.name, glyph_b.name, "имя глифа");
+        assert_eq!(glyph_a.advance_width, glyph_b.advance_width, "ширина глифа");
+        assert_eq!(glyph_a.elements.len(), glyph_b.elements.len(), "число элементов");
+        for (element_a, element_b) in glyph_a.elements.iter().zip(glyph_b.elements.iter()) {
+            assert_eq!(element_a.id, element_b.id, "идентификатор элемента");
+            assert_eq!(element_a.kind, element_b.kind, "тип элемента");
+            assert_eq!(
+                element_a.path.contours.len(),
+                element_b.path.contours.len(),
+                "число контуров"
+            );
+            for (contour_a, contour_b) in
+                element_a.path.contours.iter().zip(element_b.path.contours.iter())
+            {
+                assert_eq!(contour_a.closed, contour_b.closed, "замкнутость контура");
+                assert_point_eq(contour_a.start, contour_b.start);
+                assert_eq!(
+                    contour_a.segments.len(),
+                    contour_b.segments.len(),
+                    "число сегментов"
+                );
+                for (segment_a, segment_b) in
+                    contour_a.segments.iter().zip(contour_b.segments.iter())
+                {
+                    assert_segment_eq(*segment_a, *segment_b);
+                }
+            }
+        }
+    }
+}
+
+/// Проверяет, что параллельный импорт совпадает с последовательным побитово.
+#[test]
+fn parallel_import_matches_sequential() {
+    use fontlord_format::decompile::{ImportMode, decompile_font_with_mode};
+    use fontlord_format::export::{ExportFormat, export_project};
+
+    let project = project_with_glyphs(100);
+    let bytes = export_project(&project, ExportFormat::TrueType).expect("экспорт в TTF");
+
+    let sequential = decompile_font_with_mode(&bytes, DecompileFormat::TrueType, ImportMode::Sequential)
+        .expect("последовательный импорт");
+    let parallel =
+        decompile_font_with_mode(&bytes, DecompileFormat::TrueType, ImportMode::Parallel)
+            .expect("параллельный импорт");
+
+    assert_eq!(sequential.glyphs.len(), 100);
+    assert_projects_eq(&sequential, &parallel);
+}
+
+/// Проверяет, что повторный параллельный импорт даёт тот же результат.
+#[test]
+fn parallel_import_is_deterministic() {
+    use fontlord_format::decompile::{ImportMode, decompile_font_with_mode};
+    use fontlord_format::export::{ExportFormat, export_project};
+
+    let project = project_with_glyphs(100);
+    let bytes = export_project(&project, ExportFormat::TrueType).expect("экспорт в TTF");
+
+    let first = decompile_font_with_mode(&bytes, DecompileFormat::TrueType, ImportMode::Parallel)
+        .expect("первый импорт");
+    let second = decompile_font_with_mode(&bytes, DecompileFormat::TrueType, ImportMode::Parallel)
+        .expect("второй импорт");
+    assert_projects_eq(&first, &second);
+}
+
+/// Проверяет порядок глифов и элементов после импорта.
+#[test]
+fn import_keeps_glyph_and_element_order() {
+    use fontlord_format::decompile::{ImportMode, decompile_font_with_mode};
+    use fontlord_format::export::{ExportFormat, export_project};
+
+    let project = project_with_glyphs(100);
+    let bytes = export_project(&project, ExportFormat::TrueType).expect("экспорт в TTF");
+    let imported = decompile_font_with_mode(&bytes, DecompileFormat::TrueType, ImportMode::Parallel)
+        .expect("импорт");
+
+    let codepoints: Vec<u32> = imported
+        .glyphs
+        .iter()
+        .map(|glyph| glyph.codepoint as u32)
+        .collect();
+    let mut sorted = codepoints.clone();
+    sorted.sort_unstable();
+    assert_eq!(codepoints, sorted, "глифы должны идти по коду символа");
+
+    let ids: Vec<u64> = imported
+        .glyphs
+        .iter()
+        .flat_map(|glyph| glyph.elements.iter().map(|element| element.id.0))
+        .collect();
+    let expected: Vec<u64> = (1..=ids.len() as u64).collect();
+    assert_eq!(ids, expected, "идентификаторы элементов должны идти подряд");
+}
+
+/// Проверяет, что параллельный экспорт совпадает с последовательным.
+#[test]
+fn parallel_export_matches_sequential() {
+    use fontlord_format::export::{BuildMode, ExportFormat, export_project_with_mode};
+
+    let project = project_with_glyphs(100);
+    for format in [
+        ExportFormat::TrueType,
+        ExportFormat::OpenType,
+        ExportFormat::Woff,
+        ExportFormat::Woff2,
+        ExportFormat::Eot,
+    ] {
+        let sequential =
+            export_project_with_mode(&project, format, BuildMode::Sequential).expect("экспорт");
+        let parallel =
+            export_project_with_mode(&project, format, BuildMode::Parallel).expect("экспорт");
+        assert_eq!(
+            sequential, parallel,
+            "файлы {:?} должны совпадать побайтово",
+            format
+        );
+    }
 }

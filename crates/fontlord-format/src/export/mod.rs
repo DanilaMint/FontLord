@@ -9,6 +9,11 @@
 //! * [`ExportFormat::Woff2`] — `.woff2`, единый поток Brotli;
 //! * [`ExportFormat::Eot`] — `.eot`, заголовок EOT и вложенный шрифт.
 //!
+//! По умолчанию шрифт собирается параллельно ([`BuildMode::Parallel`]);
+//! последовательный режим ([`BuildMode::Sequential`]) доступен через
+//! [`export_project_with_mode`] и нужен, например, для проверки паритета
+//! результатов.
+//!
 //! Пример:
 //!
 //! ```no_run
@@ -82,9 +87,31 @@ pub enum ExportError {
     Io(#[from] std::io::Error),
 }
 
+/// Режим параллелизации сборки шрифта.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BuildMode {
+    /// Полностью последовательная сборка.
+    Sequential,
+    /// Параллельная сборка: работа распределяется по потокам только там,
+    /// где объём данных превышает порог включения.
+    Parallel,
+}
+
 /// Экспортирует проект в выбранный формат и возвращает байты файла.
 pub fn export_project(project: &Project, format: ExportFormat) -> Result<Vec<u8>, ExportError> {
-    let plan = build_plan(project)?;
+    export_project_with_mode(project, format, BuildMode::Parallel)
+}
+
+/// Экспортирует проект в выбранный формат с заданным режимом параллелизма.
+///
+/// Последовательный режим нужен для проверки паритета: результат должен
+/// совпадать с параллельным байт в байт.
+pub fn export_project_with_mode(
+    project: &Project,
+    format: ExportFormat,
+    mode: BuildMode,
+) -> Result<Vec<u8>, ExportError> {
+    let plan = build_plan(project, mode)?;
     match format {
         ExportFormat::TrueType => ttf::build_ttf(&plan),
         ExportFormat::OpenType => otf::build_otf(&plan),

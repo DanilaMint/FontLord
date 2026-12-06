@@ -17,6 +17,7 @@ mod eot;
 mod glyf;
 mod glyf_points;
 mod outline;
+mod reader;
 mod ttf;
 mod woff;
 mod woff2;
@@ -91,24 +92,46 @@ impl DecompileError {
     }
 }
 
+/// Режим параллелизации импорта шрифта.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImportMode {
+    /// Полностью последовательный импорт.
+    Sequential,
+    /// Параллельный импорт: работа распределяется по потокам только там,
+    /// где объём данных превышает порог включения.
+    Parallel,
+}
+
 /// Импортирует шрифт из готовых байтов в проект.
 ///
 /// Возвращает ошибку, если формат не распознан или данные повреждены;
 /// паника невозможна: все ошибки разбора приводятся к [`DecompileError`].
 pub fn decompile_font(bytes: &[u8], format: DecompileFormat) -> Result<Project, DecompileError> {
+    decompile_font_with_mode(bytes, format, ImportMode::Parallel)
+}
+
+/// Импортирует шрифт из готовых байтов с заданным режимом параллелизма.
+///
+/// Последовательный режим нужен для проверки паритета: результат должен
+/// совпадать с параллельным.
+pub fn decompile_font_with_mode(
+    bytes: &[u8],
+    format: DecompileFormat,
+    mode: ImportMode,
+) -> Result<Project, DecompileError> {
     match format {
-        DecompileFormat::TrueType | DecompileFormat::OpenType => ttf::import_sfnt(bytes),
+        DecompileFormat::TrueType | DecompileFormat::OpenType => ttf::import_sfnt(bytes, mode),
         DecompileFormat::Woff => {
             let tables = woff::decode(bytes)?;
-            ttf::import_tables(&tables)
+            ttf::import_tables(&tables, mode)
         }
         DecompileFormat::Woff2 => {
             let tables = woff2::decode(bytes)?;
-            ttf::import_tables(&tables)
+            ttf::import_tables(&tables, mode)
         }
         DecompileFormat::Eot => {
             let sfnt = eot::decode(bytes)?;
-            ttf::import_sfnt(&sfnt)
+            ttf::import_sfnt(&sfnt, mode)
         }
     }
 }

@@ -22,8 +22,21 @@ brotli = "9.1.5"
 
 [dev-dependencies]
 tempfile = { workspace = true }
+criterion = { workspace = true }
 flate2 = "1.1.11"
-brotli = "9.1.5" 
+brotli = "9.1.5"
+
+[[bench]]
+name = "bench_export"
+harness = false
+
+[[bench]]
+name = "bench_decompile"
+harness = false
+
+[[bench]]
+name = "bench_project_io"
+harness = false
 
 [lints]
 workspace = true

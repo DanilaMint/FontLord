@@ -5,10 +5,20 @@
 //! расчёты метрик и имён выполнялись в одном месте.
 
 use fontlord_core::document::{Glyph, Project};
-use fontlord_core::geometry::Point;
+use fontlord_core::geometry::{Contour, Path, Point};
+use rayon::prelude::*;
 
 use super::curves::{self, QuadBounds, QuadContour};
-use super::ExportError;
+use super::{BuildMode, ExportError};
+
+/// Порог числа глифов, после которого планы глифов строятся параллельно.
+///
+/// Ниже порога накладные расходы rayon превышают выигрыш.
+const PARALLEL_MIN_GLYPHS: usize = 64;
+
+/// Порог числа контуров, после которого перевод в квадратичные формы
+/// и проверка координат выполняются параллельно.
+const PARALLEL_MIN_CONTOURS: usize = 16;
 
 /// Боковой интервал, добавляемый к ширине глифа, если она не задана.
 pub const SIDE_BEARING: f32 = 50.0;
@@ -72,6 +82,8 @@ pub struct FontPlan {
     pub cmap: Vec<(char, u16)>,
     /// Лигатуры для таблицы `GSUB`.
     pub ligatures: Vec<LigaturePlan>,
+    /// Режим параллелизации, заданный при сборке плана.
+    pub mode: BuildMode,
 }
 
 impl FontPlan {
@@ -82,7 +94,7 @@ impl FontPlan {
 }
 
 /// Проверяет проект и строит промежуточную модель экспорта.
-pub fn build_plan(project: &Project) -> Result<FontPlan, ExportError> {
+pub fn build_plan(project: &Project, mode: BuildMode) -> Result<FontPlan, ExportError> {
     if project.glyphs.is_empty() {
         return Err(ExportError::InvalidProject(
             "проект не содержит ни одного глифа".to_string(),
@@ -104,18 +116,21 @@ pub fn build_plan(project: &Project) -> Result<FontPlan, ExportError> {
         bounds: None,
     });
 
-    let mut cmap: Vec<(char, u16)> = Vec::new();
+    let mut cmap: Vec<(char, u16)> = Vec::with_capacity(project.glyphs.len());
     for (index, glyph) in project.glyphs.iter().enumerate() {
-        let gid = (index + 1) as u16;
         if cmap.iter().any(|(ch, _)| *ch == glyph.codepoint) {
             return Err(ExportError::InvalidProject(format!(
                 "символ U+{:04X} встречается в проекте несколько раз",
                 glyph.codepoint as u32
             )));
         }
-        cmap.push((glyph.codepoint, gid));
-        glyphs.push(build_glyph_plan(glyph, Some(glyph.codepoint))?);
+        cmap.push((glyph.codepoint, (index + 1) as u16));
     }
+
+    // Планы глифов строятся независимо друг от друга: результат сбора
+    // rayon сохраняет исходный порядок глифов.
+    let plans = build_glyph_plans(&project.glyphs, mode)?;
+    glyphs.extend(plans);
 
     // Глифы лигатур идут после основных глифов.
     let mut ligatures: Vec<LigaturePlan> = Vec::new();
@@ -138,7 +153,7 @@ pub fn build_plan(project: &Project) -> Result<FontPlan, ExportError> {
             components.push(*gid);
         }
         let gid = glyphs.len() as u16;
-        let mut plan = build_glyph_plan(&ligature.glyph, None)?;
+        let mut plan = build_glyph_plan(&ligature.glyph, None, mode)?;
         plan.name = if ligature.name.is_empty() {
             format!("liga_{}", gid)
         } else {
@@ -168,26 +183,46 @@ pub fn build_plan(project: &Project) -> Result<FontPlan, ExportError> {
         glyphs,
         cmap,
         ligatures,
+        mode,
     })
 }
 
+/// Строит планы глифов проекта, при необходимости параллельно.
+fn build_glyph_plans(glyphs: &[Glyph], mode: BuildMode) -> Result<Vec<GlyphPlan>, ExportError> {
+    let parallel = mode == BuildMode::Parallel && glyphs.len() >= PARALLEL_MIN_GLYPHS;
+    if parallel {
+        glyphs
+            .par_iter()
+            .map(|glyph| build_glyph_plan(glyph, Some(glyph.codepoint), mode))
+            .collect()
+    } else {
+        glyphs
+            .iter()
+            .map(|glyph| build_glyph_plan(glyph, Some(glyph.codepoint), mode))
+            .collect()
+    }
+}
+
 /// Строит план одного глифа.
-fn build_glyph_plan(glyph: &Glyph, codepoint: Option<char>) -> Result<GlyphPlan, ExportError> {
+fn build_glyph_plan(
+    glyph: &Glyph,
+    codepoint: Option<char>,
+    mode: BuildMode,
+) -> Result<GlyphPlan, ExportError> {
+    let parallel = mode == BuildMode::Parallel;
     let mut contours: Vec<QuadContour> = Vec::new();
     let mut bounds: Option<QuadBounds> = None;
     for element in &glyph.elements {
-        for point in element.path.contours.iter().flat_map(|contour| contour.flatten(64)) {
-            if !point_is_finite(point) {
-                return Err(ExportError::InvalidProject(format!(
-                    "глиф '{}' содержит нечисловые координаты",
-                    glyph.name
-                )));
-            }
+        if !path_is_finite(&element.path, parallel) {
+            return Err(ExportError::InvalidProject(format!(
+                "глиф '{}' содержит нечисловые координаты",
+                glyph.name
+            )));
         }
-        for contour in curves::convert_path(&element.path) {
-            bounds = curves::union_bounds(bounds, curves::contour_bounds(&contour));
-            contours.push(contour);
-        }
+        let (element_contours, element_bounds) =
+            curves::convert_path_with_bounds(&element.path, parallel);
+        bounds = curves::union_bounds(bounds, element_bounds);
+        contours.extend(element_contours);
     }
 
     let advance = compute_advance(glyph, bounds);
@@ -206,6 +241,19 @@ fn build_glyph_plan(glyph: &Glyph, codepoint: Option<char>) -> Result<GlyphPlan,
         contours,
         bounds,
     })
+}
+
+/// Проверяет, что все координаты пути конечны.
+///
+/// Проверка идёт по аппроксимированным ломаным: так же, как это делалось
+/// до появления параллельной сборки.
+fn path_is_finite(path: &Path, parallel: bool) -> bool {
+    let check = |contour: &Contour| contour.flatten(64).iter().all(|point| point_is_finite(*point));
+    if parallel && path.contours.len() >= PARALLEL_MIN_CONTOURS {
+        path.contours.par_iter().all(check)
+    } else {
+        path.contours.iter().all(check)
+    }
 }
 
 /// Проверяет, что координаты точки конечны.
