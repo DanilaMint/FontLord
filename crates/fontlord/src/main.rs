@@ -21,9 +21,13 @@ fn main() {
 
         // Ошибка открытия окна — единственный фатальный случай: без окна
         // приложение бессмысленно, поэтому завершаемся с понятным сообщением.
-        if let Err(error) = cx.open_window(options, |_, cx| {
+        if let Err(error) = cx.open_window(options, |window, cx| {
             let state = cx.new(|_| AppState::new());
-            cx.new(|_| RootView::new(Language::English, state))
+            let view = cx.new(|cx| RootView::new(Language::English, state, cx));
+            // Фокус на корневом элементе: иначе горячие клавиши не доставляются.
+            let focus = view.read(cx).focus.clone();
+            window.focus(&focus);
+            view
         }) {
             eprintln!("FontLord: не удалось открыть окно: {error}");
             std::process::exit(1);

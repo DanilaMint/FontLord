@@ -74,10 +74,16 @@ pub struct AppState {
     pub brush_smoothing_focus: Option<FocusHandle>,
     /// Фокус поля последовательности лигатуры.
     pub ligature_sequence_focus: Option<FocusHandle>,
+    /// Виден ли курсор в активном текстовом поле (мигание).
+    pub caret_visible: bool,
+    /// Фокус холста рисования.
+    pub canvas_focus: Option<FocusHandle>,
     /// Масштаб холста: пикселей на единицу шрифта.
     pub zoom: f32,
     /// Смещение вида холста в единицах шрифта (левый нижний угол холста).
     pub pan: Point,
+    /// Показывать ли направляющие линии на холсте.
+    pub show_guidelines: bool,
 }
 
 impl Default for AppState {
@@ -120,8 +126,11 @@ impl AppState {
             brush_width_focus: None,
             brush_smoothing_focus: None,
             ligature_sequence_focus: None,
+            caret_visible: true,
+            canvas_focus: None,
             zoom: DEFAULT_ZOOM,
             pan: Point::new(0.0, 0.0),
+            show_guidelines: true,
         }
     }
 
@@ -343,6 +352,21 @@ impl AppState {
             theme: self.theme,
             language: self.language,
         }
+    }
+
+    /// Сфокусировано ли одно из текстовых полей.
+    pub fn is_text_field_focused(&self, handle: &FocusHandle) -> bool {
+        [
+            self.glyph_search_focus.as_ref(),
+            self.preview_text_focus.as_ref(),
+            self.preview_size_focus.as_ref(),
+            self.brush_width_focus.as_ref(),
+            self.brush_smoothing_focus.as_ref(),
+            self.ligature_sequence_focus.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        .any(|focus| focus == handle)
     }
 
     /// Следующий свободный идентификатор элемента.

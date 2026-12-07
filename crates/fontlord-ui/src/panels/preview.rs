@@ -4,7 +4,7 @@
 
 use fontlord_core::document::{Glyph, Ligature, Project};
 use fontlord_core::geometry::Point;
-use gpui::{App, Entity, IntoElement, ParentElement, PathBuilder, Styled, Window, canvas, div, px};
+use gpui::{App, Entity, IntoElement, ParentElement, Styled, Window, canvas, div, px};
 
 use crate::panels::{FieldSetter, FieldSpec, t, text_field};
 use crate::state::AppState;
@@ -31,7 +31,7 @@ struct GlyphShape {
 }
 
 /// Отрисовка панели превью.
-pub fn render(state: &Entity<AppState>, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+pub fn render(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> impl IntoElement {
     let theme = Theme::new(state.read(cx).theme);
     let language = state.read(cx).language;
     let preview_text = state.read(cx).preview_text.clone();
@@ -86,6 +86,8 @@ pub fn render(state: &Entity<AppState>, _window: &mut Window, cx: &mut App) -> i
                 }) as FieldSetter,
             },
             theme,
+            window,
+            cx,
         ))
         .child(text_field(
             state,
@@ -100,6 +102,8 @@ pub fn render(state: &Entity<AppState>, _window: &mut Window, cx: &mut App) -> i
                 }) as FieldSetter,
             },
             theme,
+            window,
+            cx,
         ))
         .child(preview_canvas(
             shapes,
@@ -178,7 +182,8 @@ fn contour_path(
     scale: f32,
 ) -> Option<gpui::Path<gpui::Pixels>> {
     let first = contour.first()?;
-    let mut builder = PathBuilder::fill();
+    // Заливка по правилу nonzero: наложенные контуры объединяются.
+    let mut builder = crate::fill::path_builder();
     builder.move_to(gpui::point(
         origin_x + gpui::px(first.x * scale),
         baseline - gpui::px(first.y * scale),

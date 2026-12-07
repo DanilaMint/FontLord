@@ -3,13 +3,13 @@
 app-name = FontLord
 
 menu-file = Файл
-menu-export = Export
-menu-decompile = Decompile
+menu-export = Экспорт
+menu-decompile = Декомпиляция
 menu-edit = Правка
 menu-view = Вид
-menu-tools = Tools
-menu-settings = Settings
-menu-help = Help
+menu-tools = Инструменты
+menu-settings = Настройки
+menu-help = Справка
 
 file-new = Создать новый проект
 file-open = Открыть проект
@@ -23,39 +23,41 @@ export-woff = Экспортировать в WOFF
 export-woff2 = Экспортировать в WOFF2
 export-eot = Экспортировать в EOT
 
-decompile-truetype = Decompile TrueType
-decompile-opentype = Decompile OpenType
-decompile-woff = Decompile WOFF
-decompile-woff2 = Decompile WOFF2
-decompile-eot = Decompile EOT
+decompile-truetype = Декомпилировать TrueType
+decompile-opentype = Декомпилировать OpenType
+decompile-woff = Декомпилировать WOFF
+decompile-woff2 = Декомпилировать WOFF2
+decompile-eot = Декомпилировать EOT
 
-edit-undo = Undo
-edit-redo = Redo
-edit-repeat = Repeat
+edit-undo = Отменить
+edit-redo = Повторить
+edit-repeat = Повторить действие
 edit-cut = Вырезать
-edit-copy = Copy
-edit-paste = Paste
-edit-select-all = Select all
+edit-copy = Копировать
+edit-paste = Вставить
+edit-select-all = Выделить всё
 
 view-theme-dark = Темная
 view-theme-light = Светлая
 view-theme-system = Как в системе
 
-tool-selection = Selection
-tool-brush = Brush
-tool-eraser = Eraser
-tool-line = Line
-tool-circle = Circle
-tool-rectangle = Rectangle
-tool-triangle = Triangle
-tool-bezier = Bezier
+tool-selection = Выделение
+tool-brush = Кисть
+tool-eraser = Ластик
+tool-line = Линия
+tool-circle = Круг
+tool-rectangle = Прямоугольник
+tool-triangle = Треугольник
+tool-bezier = Безье
 
 settings-language-english = English
 settings-language-russian = Русский
 
-help-docs = FontLord docs
-help-about = About
-help-license = License
+help-docs = Документация FontLord
+help-about = О программе
+help-license = Лицензия
+notify-docs = Документация: {url}
+about-version = FontLord {version}
 
 panel-drawing = Рисование
 panel-tools = Инструменты
@@ -76,7 +78,7 @@ license-redistribution = При распространении необходи�
 license-third-party = Сторонние компоненты используются на условиях их собственных лицензий.
 license-applicable-law = Применимое право указано в файле LICENSE.
 license-disclaimer = Этот текст — проектный документ, а не юридическая консультация.
-license-docs-link = FontLord docs
+license-docs-link = Документация FontLord
 license-third-party-file = Список лицензий сторонних компонентов — в файле THIRD_PARTY_LICENSES.md.
 
 brush-width = Ширина кисти
@@ -88,3 +90,54 @@ ligature-sequence-placeholder = Последовательность (напри
 ligature-create = Создать
 ligature-delete = Удалить
 ligature-empty = Лигатур пока нет
+
+error-export = Не удалось собрать шрифт: {error}
+error-write-file = Не удалось записать файл: {error}
+error-save-project = Не удалось сохранить проект: {error}
+error-open-project = Не удалось открыть проект: {error}
+error-import-font = Не удалось импортировать шрифт: {error}
+
+unicode-block-basic-latin = Базовая латиница
+unicode-block-latin-1-supplement = Дополнение Latin-1
+unicode-block-latin-extended-a = Латиница, расширение A
+unicode-block-latin-extended-b = Латиница, расширение B
+unicode-block-ipa-extensions = Расширения IPA
+unicode-block-greek-and-coptic = Греческий и коптский
+unicode-block-cyrillic = Кириллица
+unicode-block-cyrillic-supplement = Дополнение кириллицы
+unicode-block-armenian = Армянский
+unicode-block-hebrew = Иврит
+unicode-block-arabic = Арабский
+unicode-block-devanagari = Деванагари
+unicode-block-thai = Тайский
+unicode-block-georgian = Грузинский
+unicode-block-latin-extended-additional = Дополнительные расширения латиницы
+unicode-block-greek-extended = Расширенный греческий
+unicode-block-general-punctuation = Общая пунктуация
+unicode-block-superscripts-and-subscripts = Верхние и нижние индексы
+unicode-block-currency-symbols = Символы валют
+unicode-block-letterlike-symbols = Буквоподобные символы
+unicode-block-number-forms = Формы чисел
+unicode-block-arrows = Стрелки
+unicode-block-mathematical-operators = Математические операторы
+unicode-block-box-drawing = Псевдографика
+unicode-block-geometric-shapes = Геометрические фигуры
+unicode-block-miscellaneous-symbols = Разные символы
+unicode-block-dingbats = Дингбаты
+unicode-block-braille-patterns = Шрифт Брайля
+unicode-block-cjk-symbols-and-punctuation = Знаки и пунктуация CJK
+unicode-block-hiragana = Хирагана
+unicode-block-katakana = Катакана
+unicode-block-cjk-unified-ideographs = Единые иероглифы CJK
+unicode-block-hangul-syllables = Хангыльские слоги
+unicode-block-arabic-presentation-forms-a = Арабские презентационные формы A
+unicode-block-hebrew-presentation-forms = Презентационные формы иврита
+unicode-block-emoji = Эмодзи
+
+guidelines-toggle = Направляющие
+guidelines-title = Рекомендуемые размеры
+guidelines-baseline = Базовая линия
+guidelines-x-height = Высота строчных
+guidelines-cap-height = Высота прописных
+guidelines-ascender = Верхний выносной
+guidelines-descender = Нижний выносной

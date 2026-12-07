@@ -14,7 +14,7 @@ use crate::theme::Theme;
 const LIGATURE_PREVIEW_PT: u32 = 64;
 
 /// Отрисовка панели лигатур.
-pub fn render(state: &Entity<AppState>, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+pub fn render(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> impl IntoElement {
     let theme = Theme::new(state.read(cx).theme);
     let language = state.read(cx).language;
     let sequence = state.read(cx).ligature_sequence.clone();
@@ -56,6 +56,8 @@ pub fn render(state: &Entity<AppState>, _window: &mut Window, cx: &mut App) -> i
                 }) as FieldSetter,
             },
             theme,
+            window,
+            cx,
         ))
         .child(action_row(state, language, theme))
         .child(selected_glyph(

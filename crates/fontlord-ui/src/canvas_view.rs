@@ -12,7 +12,9 @@ pub mod tools_logic;
 use gpui::prelude::*;
 use gpui::{App, Bounds, Entity, IntoElement, MouseButton, Pixels, SharedString, Window, div};
 
+use fontlord_core::document::Project;
 use fontlord_core::geometry::{Path, Point};
+use fontlord_core::metrics::{FontMetrics, Guideline};
 use fontlord_core::tools::Tool;
 
 use crate::state::AppState;
@@ -36,10 +38,19 @@ pub fn render_canvas(
 ) -> impl IntoElement {
     let theme = Theme::new(state.read(cx).theme);
 
+    // Фокус холста: без него клавиши не доставляются холсту.
+    let focus = state.update(cx, |state, cx| {
+        state
+            .canvas_focus
+            .get_or_insert_with(|| cx.focus_handle())
+            .clone()
+    });
+
     let mut element = div()
         .id(SharedString::from(CANVAS_ELEMENT_ID))
         .size_full()
-        .bg(theme.canvas_background);
+        .bg(theme.canvas_background)
+        .track_focus(&focus);
 
     element = element
         .on_mouse_down(MouseButton::Left, {
@@ -120,14 +131,26 @@ fn build_snapshot(
         state.tool.brush.width,
         state.tool.brush.smoothing,
     );
+    let guidelines = guidelines_for(&state.project, state.show_guidelines);
 
     CanvasSnapshot {
         transform,
         elements,
         nodes,
         preview,
+        guidelines,
         theme,
     }
+}
+
+/// Направляющие линии холста для проекта.
+///
+/// Если направляющие выключены, список пустой.
+pub fn guidelines_for(project: &Project, show: bool) -> Vec<Guideline> {
+    if !show {
+        return Vec::new();
+    }
+    FontMetrics::recommended(project.units_per_em, project.ascender, project.descender).guidelines()
 }
 
 /// Опорные точки выделенного контура — для инструмента «Bezier».

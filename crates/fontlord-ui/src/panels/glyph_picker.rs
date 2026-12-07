@@ -3,6 +3,7 @@
 //! Список блоков Unicode — статическая таблица: полный перечень блоков не
 //! помещается в панель, поэтому здесь только набор распространённых диапазонов.
 
+use fontlord_core::document::Language;
 use gpui::{
     App, Entity, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, Window, div, px,
@@ -17,6 +18,8 @@ use crate::theme::Theme;
 pub struct UnicodeBlock {
     /// Название блока (английское, служит и для поиска).
     pub name: &'static str,
+    /// Ключ перевода названия блока (без префикса `unicode-block-`).
+    pub key: &'static str,
     /// Первый код блока включительно.
     pub start: u32,
     /// Последний код блока включительно.
@@ -33,42 +36,42 @@ impl UnicodeBlock {
 /// Таблица блоков Unicode, доступных в панели выбора глифа.
 #[rustfmt::skip]
 pub const UNICODE_BLOCKS: &[UnicodeBlock] = &[
-    UnicodeBlock { name: "Basic Latin", start: 0x0000, end: 0x007F },
-    UnicodeBlock { name: "Latin-1 Supplement", start: 0x0080, end: 0x00FF },
-    UnicodeBlock { name: "Latin Extended-A", start: 0x0100, end: 0x017F },
-    UnicodeBlock { name: "Latin Extended-B", start: 0x0180, end: 0x024F },
-    UnicodeBlock { name: "IPA Extensions", start: 0x0250, end: 0x02AF },
-    UnicodeBlock { name: "Greek and Coptic", start: 0x0370, end: 0x03FF },
-    UnicodeBlock { name: "Cyrillic", start: 0x0400, end: 0x04FF },
-    UnicodeBlock { name: "Cyrillic Supplement", start: 0x0500, end: 0x052F },
-    UnicodeBlock { name: "Armenian", start: 0x0530, end: 0x058F },
-    UnicodeBlock { name: "Hebrew", start: 0x0590, end: 0x05FF },
-    UnicodeBlock { name: "Arabic", start: 0x0600, end: 0x06FF },
-    UnicodeBlock { name: "Devanagari", start: 0x0900, end: 0x097F },
-    UnicodeBlock { name: "Thai", start: 0x0E00, end: 0x0E7F },
-    UnicodeBlock { name: "Georgian", start: 0x10A0, end: 0x10FF },
-    UnicodeBlock { name: "Latin Extended Additional", start: 0x1E00, end: 0x1EFF },
-    UnicodeBlock { name: "Greek Extended", start: 0x1F00, end: 0x1FFF },
-    UnicodeBlock { name: "General Punctuation", start: 0x2000, end: 0x206F },
-    UnicodeBlock { name: "Superscripts and Subscripts", start: 0x2070, end: 0x209F },
-    UnicodeBlock { name: "Currency Symbols", start: 0x20A0, end: 0x20CF },
-    UnicodeBlock { name: "Letterlike Symbols", start: 0x2100, end: 0x214F },
-    UnicodeBlock { name: "Number Forms", start: 0x2150, end: 0x218F },
-    UnicodeBlock { name: "Arrows", start: 0x2190, end: 0x21FF },
-    UnicodeBlock { name: "Mathematical Operators", start: 0x2200, end: 0x22FF },
-    UnicodeBlock { name: "Box Drawing", start: 0x2500, end: 0x257F },
-    UnicodeBlock { name: "Geometric Shapes", start: 0x25A0, end: 0x25FF },
-    UnicodeBlock { name: "Miscellaneous Symbols", start: 0x2600, end: 0x26FF },
-    UnicodeBlock { name: "Dingbats", start: 0x2700, end: 0x27BF },
-    UnicodeBlock { name: "Braille Patterns", start: 0x2800, end: 0x28FF },
-    UnicodeBlock { name: "CJK Symbols and Punctuation", start: 0x3000, end: 0x303F },
-    UnicodeBlock { name: "Hiragana", start: 0x3040, end: 0x309F },
-    UnicodeBlock { name: "Katakana", start: 0x30A0, end: 0x30FF },
-    UnicodeBlock { name: "CJK Unified Ideographs", start: 0x4E00, end: 0x9FFF },
-    UnicodeBlock { name: "Hangul Syllables", start: 0xAC00, end: 0xD7AF },
-    UnicodeBlock { name: "Arabic Presentation Forms-A", start: 0xFB50, end: 0xFDFF },
-    UnicodeBlock { name: "Hebrew Presentation Forms", start: 0xFB1D, end: 0xFB4F },
-    UnicodeBlock { name: "Emoji", start: 0x1F300, end: 0x1F5FF },
+    UnicodeBlock { name: "Basic Latin", key: "basic-latin", start: 0x0000, end: 0x007F },
+    UnicodeBlock { name: "Latin-1 Supplement", key: "latin-1-supplement", start: 0x0080, end: 0x00FF },
+    UnicodeBlock { name: "Latin Extended-A", key: "latin-extended-a", start: 0x0100, end: 0x017F },
+    UnicodeBlock { name: "Latin Extended-B", key: "latin-extended-b", start: 0x0180, end: 0x024F },
+    UnicodeBlock { name: "IPA Extensions", key: "ipa-extensions", start: 0x0250, end: 0x02AF },
+    UnicodeBlock { name: "Greek and Coptic", key: "greek-and-coptic", start: 0x0370, end: 0x03FF },
+    UnicodeBlock { name: "Cyrillic", key: "cyrillic", start: 0x0400, end: 0x04FF },
+    UnicodeBlock { name: "Cyrillic Supplement", key: "cyrillic-supplement", start: 0x0500, end: 0x052F },
+    UnicodeBlock { name: "Armenian", key: "armenian", start: 0x0530, end: 0x058F },
+    UnicodeBlock { name: "Hebrew", key: "hebrew", start: 0x0590, end: 0x05FF },
+    UnicodeBlock { name: "Arabic", key: "arabic", start: 0x0600, end: 0x06FF },
+    UnicodeBlock { name: "Devanagari", key: "devanagari", start: 0x0900, end: 0x097F },
+    UnicodeBlock { name: "Thai", key: "thai", start: 0x0E00, end: 0x0E7F },
+    UnicodeBlock { name: "Georgian", key: "georgian", start: 0x10A0, end: 0x10FF },
+    UnicodeBlock { name: "Latin Extended Additional", key: "latin-extended-additional", start: 0x1E00, end: 0x1EFF },
+    UnicodeBlock { name: "Greek Extended", key: "greek-extended", start: 0x1F00, end: 0x1FFF },
+    UnicodeBlock { name: "General Punctuation", key: "general-punctuation", start: 0x2000, end: 0x206F },
+    UnicodeBlock { name: "Superscripts and Subscripts", key: "superscripts-and-subscripts", start: 0x2070, end: 0x209F },
+    UnicodeBlock { name: "Currency Symbols", key: "currency-symbols", start: 0x20A0, end: 0x20CF },
+    UnicodeBlock { name: "Letterlike Symbols", key: "letterlike-symbols", start: 0x2100, end: 0x214F },
+    UnicodeBlock { name: "Number Forms", key: "number-forms", start: 0x2150, end: 0x218F },
+    UnicodeBlock { name: "Arrows", key: "arrows", start: 0x2190, end: 0x21FF },
+    UnicodeBlock { name: "Mathematical Operators", key: "mathematical-operators", start: 0x2200, end: 0x22FF },
+    UnicodeBlock { name: "Box Drawing", key: "box-drawing", start: 0x2500, end: 0x257F },
+    UnicodeBlock { name: "Geometric Shapes", key: "geometric-shapes", start: 0x25A0, end: 0x25FF },
+    UnicodeBlock { name: "Miscellaneous Symbols", key: "miscellaneous-symbols", start: 0x2600, end: 0x26FF },
+    UnicodeBlock { name: "Dingbats", key: "dingbats", start: 0x2700, end: 0x27BF },
+    UnicodeBlock { name: "Braille Patterns", key: "braille-patterns", start: 0x2800, end: 0x28FF },
+    UnicodeBlock { name: "CJK Symbols and Punctuation", key: "cjk-symbols-and-punctuation", start: 0x3000, end: 0x303F },
+    UnicodeBlock { name: "Hiragana", key: "hiragana", start: 0x3040, end: 0x309F },
+    UnicodeBlock { name: "Katakana", key: "katakana", start: 0x30A0, end: 0x30FF },
+    UnicodeBlock { name: "CJK Unified Ideographs", key: "cjk-unified-ideographs", start: 0x4E00, end: 0x9FFF },
+    UnicodeBlock { name: "Hangul Syllables", key: "hangul-syllables", start: 0xAC00, end: 0xD7AF },
+    UnicodeBlock { name: "Arabic Presentation Forms-A", key: "arabic-presentation-forms-a", start: 0xFB50, end: 0xFDFF },
+    UnicodeBlock { name: "Hebrew Presentation Forms", key: "hebrew-presentation-forms", start: 0xFB1D, end: 0xFB4F },
+    UnicodeBlock { name: "Emoji", key: "emoji", start: 0x1F300, end: 0x1F5FF },
 ];
 
 /// Число символов блока, показываемых в сетке выбора.
@@ -92,15 +95,36 @@ fn block_symbols(block: &UnicodeBlock) -> Vec<char> {
     result
 }
 
-/// Блок по названию (поиск без учёта регистра).
+/// Локализованное название блока Unicode.
+pub fn block_label(language: Language, block: &UnicodeBlock) -> String {
+    t(language, &format!("unicode-block-{}", block.key))
+}
+
+/// Блок по названию (поиск без учёта регистра) по английскому названию.
 pub fn find_block(query: &str) -> Option<usize> {
+    find_block_index(query, None)
+}
+
+/// Блок по названию: ищется и английское, и локализованное название.
+pub fn find_block_localized(language: Language, query: &str) -> Option<usize> {
+    find_block_index(query, Some(language))
+}
+
+/// Поиск блока по английскому и (при наличии) локализованному названию.
+fn find_block_index(query: &str, language: Option<Language>) -> Option<usize> {
     let query = query.trim().to_lowercase();
     if query.is_empty() {
         return None;
     }
-    UNICODE_BLOCKS
-        .iter()
-        .position(|block| block.name.to_lowercase().contains(&query))
+    UNICODE_BLOCKS.iter().position(|block| {
+        if block.name.to_lowercase().contains(&query) {
+            return true;
+        }
+        match language {
+            Some(language) => block_label(language, block).to_lowercase().contains(&query),
+            None => false,
+        }
+    })
 }
 
 /// Код Unicode из строки вида `0041`, `U+0041` или `0x41`.
@@ -120,8 +144,18 @@ fn parse_code(query: &str) -> Option<u32> {
     u32::from_str_radix(text, 16).ok()
 }
 
-/// Символ по строке поиска: сам символ, код Unicode или название блока.
+/// Символ по строке поиска: сам символ, код Unicode или английское название блока.
 pub fn search_symbol(query: &str) -> Option<char> {
+    search_symbol_index(query, None)
+}
+
+/// Символ по строке поиска: учитывается и локализованное название блока.
+pub fn search_symbol_localized(language: Language, query: &str) -> Option<char> {
+    search_symbol_index(query, Some(language))
+}
+
+/// Поиск символа по строке запроса.
+fn search_symbol_index(query: &str, language: Option<Language>) -> Option<char> {
     let trimmed = query.trim();
     if trimmed.is_empty() {
         return None;
@@ -133,11 +167,15 @@ pub fn search_symbol(query: &str) -> Option<char> {
     if let Some(code) = parse_code(trimmed) {
         return char::from_u32(code);
     }
-    find_block(trimmed).and_then(|index| UNICODE_BLOCKS[index].first_char())
+    let index = match language {
+        Some(language) => find_block_localized(language, trimmed),
+        None => find_block(trimmed),
+    };
+    index.and_then(|index| UNICODE_BLOCKS[index].first_char())
 }
 
 /// Отрисовка панели выбора глифа.
-pub fn render(state: &Entity<AppState>, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+pub fn render(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> impl IntoElement {
     let theme = Theme::new(state.read(cx).theme);
     let language = state.read(cx).language;
     let search = state.read(cx).glyph_search.clone();
@@ -174,17 +212,30 @@ pub fn render(state: &Entity<AppState>, _window: &mut Window, cx: &mut App) -> i
                 }) as FieldSetter,
             },
             theme,
+            window,
+            cx,
         ))
-        .child(search_results(state, &search, theme))
-        .child(block_selector(state, block_index, blocks_open, theme))
-        .child(block_list(state, block_index, blocks_open, theme))
+        .child(search_results(state, &search, language, theme))
+        .child(block_selector(
+            state,
+            block_index,
+            blocks_open,
+            language,
+            theme,
+        ))
+        .child(block_list(state, block_index, blocks_open, language, theme))
         .child(symbol_grid(state, block_index, theme))
 }
 
 /// Результаты поиска: найденные символы.
-fn search_results(state: &Entity<AppState>, query: &str, theme: Theme) -> impl IntoElement {
+fn search_results(
+    state: &Entity<AppState>,
+    query: &str,
+    language: Language,
+    theme: Theme,
+) -> impl IntoElement {
     let mut row = div().flex().flex_row().flex_wrap().gap_1();
-    if let Some(symbol) = search_symbol(query) {
+    if let Some(symbol) = search_symbol_localized(language, query) {
         row = row.child(symbol_chip(state, symbol, theme));
     }
     row
@@ -219,12 +270,13 @@ fn block_selector(
     state: &Entity<AppState>,
     block_index: usize,
     blocks_open: bool,
+    language: Language,
     theme: Theme,
 ) -> impl IntoElement {
     let state = state.clone();
     let name = UNICODE_BLOCKS
         .get(block_index)
-        .map(|block| block.name.to_string())
+        .map(|block| block_label(language, block))
         .unwrap_or_default();
 
     div()
@@ -256,6 +308,7 @@ fn block_list(
     state: &Entity<AppState>,
     block_index: usize,
     blocks_open: bool,
+    language: Language,
     theme: Theme,
 ) -> impl IntoElement {
     if !blocks_open {
@@ -292,7 +345,7 @@ fn block_list(
                     });
                     window.refresh();
                 })
-                .child(block.name),
+                .child(block_label(language, block)),
         );
     }
     list

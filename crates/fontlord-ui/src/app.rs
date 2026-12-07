@@ -4,10 +4,11 @@ use std::rc::Rc;
 
 use gpui::prelude::*;
 use gpui::{
-    App, Context, CursorStyle, Entity, InteractiveElement, IntoElement, Render, SharedString,
-    Window, div, px,
+    App, Context, CursorStyle, Entity, FocusHandle, InteractiveElement, IntoElement, Render,
+    SharedString, Window, div, px,
 };
 
+use fluent_bundle::FluentArgs;
 use fontlord_core::document::{Language, ThemeKind};
 
 use crate::commands::{self, CommandOutcome};
@@ -21,6 +22,9 @@ use crate::theme::Theme;
 
 /// Высота полосы меню в пикселях.
 const MENU_BAR_HEIGHT: f32 = 32.0;
+
+/// Период мигания курсора в текстовом поле.
+const CARET_BLINK_INTERVAL: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// Минимальная ширина области дока в долях окна.
 const MIN_REGION_RATIO: f32 = 0.12;
@@ -41,6 +45,10 @@ pub struct RootView {
     drag: Option<DragRegion>,
     /// Позиция открытого выпадающего списка по горизонтали (в окне).
     menu_anchor: Option<f32>,
+    /// Фокус корневого элемента: на нём висят горячие клавиши всего окна.
+    pub focus: FocusHandle,
+    /// Мигает ли сейчас курсор в активном текстовом поле.
+    caret_blink_running: bool,
 }
 
 /// Разделитель дока, который перетаскивают.
@@ -52,7 +60,10 @@ enum DragRegion {
 
 impl RootView {
     /// Создаёт корневой вид для указанного языка интерфейса.
-    pub fn new(language: Language, state: Entity<AppState>) -> Self {
+    ///
+    /// `cx` нужен для создания дескриптора фокуса корневого элемента: без него
+    /// окно не получает клавиатурный фокус и горячие клавиши не доставляются.
+    pub fn new(language: Language, state: Entity<AppState>, cx: &mut App) -> Self {
         let localizer = Localizer::new(language).unwrap_or_else(|_| {
             // Перевод не должен быть причиной падения: при ошибке берём английский.
             Localizer::new(Language::English).expect("английский перевод всегда доступен")
@@ -67,6 +78,8 @@ impl RootView {
             open_menu: None,
             drag: None,
             menu_anchor: None,
+            focus: cx.focus_handle(),
+            caret_blink_running: false,
         }
     }
 
@@ -121,7 +134,7 @@ impl RootView {
             }
             MenuAction::OpenProject => {
                 if let Some(path) = commands::pick_open_path("flproj") {
-                    match commands::load_project_from_file(&path) {
+                    match commands::load_project_from_file(&path, &self.localizer) {
                         Ok(project) => {
                             let loaded = cx.new(|_| AppState::new());
                             loaded.update(cx, |state, _| {
@@ -146,7 +159,7 @@ impl RootView {
                     .or_else(|| commands::pick_save_path(&format!("{name}.flproj"), "flproj"));
                 if let Some(path) = path {
                     let project = self.state.read(cx).project.clone();
-                    match commands::save_project_to_file(&project, &path) {
+                    match commands::save_project_to_file(&project, &path, &self.localizer) {
                         Ok(()) => {
                             self.state.update(cx, |state, _| {
                                 state.project_path = Some(path);
@@ -169,7 +182,7 @@ impl RootView {
                     commands::pick_save_path(&format!("{name}.{extension}"), extension)
                 {
                     let project = self.state.read(cx).project.clone();
-                    match commands::export_to_file(&project, format, &path) {
+                    match commands::export_to_file(&project, format, &path, &self.localizer) {
                         Ok(()) => self.open_menu = None,
                         Err(message) => self.notify(cx, message),
                     }
@@ -184,7 +197,7 @@ impl RootView {
                     crate::menu::DecompileFormat::Eot => "eot",
                 };
                 if let Some(path) = commands::pick_open_path(extension) {
-                    match commands::decompile_file(&path, format) {
+                    match commands::decompile_file(&path, format, &self.localizer) {
                         Ok(project) => {
                             let loaded = cx.new(|_| AppState::new());
                             loaded.update(cx, |state, _| {
@@ -199,11 +212,17 @@ impl RootView {
             }
             MenuAction::OpenDocs => {
                 let url = "https://github.com/fontlord/fontlord";
-                self.notify(cx, format!("Документация: {url}"));
+                let mut args = FluentArgs::new();
+                args.set("url", url);
+                let message = self.localizer.t_with_args("notify-docs", &args);
+                self.notify(cx, message);
             }
             MenuAction::About => {
                 let version = env!("CARGO_PKG_VERSION");
-                self.notify(cx, format!("FontLord {version}"));
+                let mut args = FluentArgs::new();
+                args.set("version", version);
+                let message = self.localizer.t_with_args("about-version", &args);
+                self.notify(cx, message);
             }
             MenuAction::License => {
                 let message = self.localizer.t("license-summary");
@@ -241,6 +260,46 @@ impl RootView {
     fn notify(&mut self, cx: &mut Context<Self>, message: String) {
         self.state.update(cx, |state, _| {
             state.notify(message);
+        });
+    }
+
+    /// Запускает мигание курсора в активном текстовом поле.
+    ///
+    /// Таймер останавливается, как только фокус уходит из текстового поля.
+    fn start_caret_blink(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.caret_blink_running = true;
+        let _task = cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor().timer(CARET_BLINK_INTERVAL).await;
+                let stop = cx
+                    .update(|window, cx| {
+                        let focused = this
+                            .read_with(cx, |view: &RootView, cx: &gpui::App| {
+                                window.focused(cx).is_some_and(|focus| {
+                                    view.state.read(cx).is_text_field_focused(&focus)
+                                })
+                            })
+                            .unwrap_or(false);
+                        if focused {
+                            let _ = this.update(cx, |view, cx| {
+                                view.state.update(cx, |state, _| {
+                                    state.caret_visible = !state.caret_visible;
+                                });
+                            });
+                            window.refresh();
+                            false
+                        } else {
+                            let _ = this.update(cx, |view, _| {
+                                view.caret_blink_running = false;
+                            });
+                            true
+                        }
+                    })
+                    .unwrap_or(true);
+                if stop {
+                    break;
+                }
+            }
         });
     }
 
@@ -445,8 +504,10 @@ impl RootView {
         let theme = self.theme;
         let state = self.state.read(cx);
         let tool = state.tool.active;
+        let language = state.language;
         let glyph = state.current_glyph;
         let message = state.toast.clone();
+        let tool_name = crate::panels::t(language, crate::panels::tools::tool_key(tool));
 
         let mut bar = div()
             .flex()
@@ -460,7 +521,7 @@ impl RootView {
             .border_color(theme.border)
             .text_sm()
             .text_color(theme.text_muted)
-            .child(format!("{tool:?}"))
+            .child(tool_name)
             .child(format!("U+{:04X}", glyph as u32));
 
         if let Some(message) = message {
@@ -506,10 +567,10 @@ impl RootView {
             "ctrl-n" => Some(MenuAction::NewProject),
             "ctrl-o" => Some(MenuAction::OpenProject),
             "ctrl-s" => Some(MenuAction::Save),
-            "shift-ctrl-s" => Some(MenuAction::SaveAs),
+            "ctrl-shift-s" => Some(MenuAction::SaveAs),
             "ctrl-z" => Some(MenuAction::Undo),
             "ctrl-y" => Some(MenuAction::Redo),
-            "shift-ctrl-y" => Some(MenuAction::Repeat),
+            "ctrl-shift-y" => Some(MenuAction::Repeat),
             "ctrl-x" => Some(MenuAction::Cut),
             "ctrl-c" => Some(MenuAction::Copy),
             "ctrl-v" => Some(MenuAction::Paste),
@@ -549,12 +610,22 @@ impl Render for RootView {
         let width = window.viewport_size().width;
         let total = f32::from(width);
 
+        // Курсор в активном текстовом поле мигает.
+        let field_focused = window
+            .focused(cx)
+            .is_some_and(|focus| self.state.read(cx).is_text_field_focused(&focus));
+        if field_focused && !self.caret_blink_running {
+            self.state.update(cx, |state, _| state.caret_visible = true);
+            self.start_caret_blink(window, cx);
+        }
+
         div()
             .relative()
             .flex()
             .flex_col()
             .size_full()
             .bg(self.theme.background)
+            .track_focus(&self.focus)
             .on_key_down({
                 let entity: Entity<Self> = cx.entity();
                 move |event, _, cx| {

@@ -88,12 +88,27 @@ pub struct FieldSpec {
     pub setter: FieldSetter,
 }
 
+/// Ширина курсора в текстовом поле.
+const CARET_WIDTH: f32 = 1.5;
+
+/// Высота курсора в текстовом поле.
+const CARET_HEIGHT: f32 = 14.0;
+
 /// Однострочное текстовое поле ввода.
 ///
 /// Значение хранится в состоянии приложения: `getter` читает текущее
 /// значение, `setter` записывает новое. Клавиши ввода обрабатываются
 /// напрямую, без системного обработчика текста.
-pub fn text_field(state: &Entity<AppState>, spec: FieldSpec, theme: Theme) -> impl IntoElement {
+///
+/// У сфокусированного поля показывается курсор: вертикальная черта сразу
+/// после текста.
+pub fn text_field(
+    state: &Entity<AppState>,
+    spec: FieldSpec,
+    theme: Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> impl IntoElement {
     let state = state.clone();
     let focus_for_click = spec.focus.clone();
     let getter = spec.getter;
@@ -101,7 +116,11 @@ pub fn text_field(state: &Entity<AppState>, spec: FieldSpec, theme: Theme) -> im
     let selector = spec.selector;
     let value = spec.value;
     let placeholder = spec.placeholder;
-
+    // Курсор показывается только в том поле, которому принадлежит фокус.
+    let focused = window
+        .focused(cx)
+        .is_some_and(|focused| focused == spec.focus.clone());
+    let caret_visible = focused && state.read(cx).caret_visible;
     div()
         .id(SharedString::from(format!("{selector}-field")))
         .debug_selector(move || format!("{selector}-field"))
@@ -132,11 +151,28 @@ pub fn text_field(state: &Entity<AppState>, spec: FieldSpec, theme: Theme) -> im
         .on_click(move |_, window, _| {
             window.focus(&focus_for_click);
         })
-        .child(if value.is_empty() {
-            div().text_color(theme.text_muted).child(placeholder)
-        } else {
-            div().child(value)
-        })
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .child(if value.is_empty() {
+                    div().text_color(theme.text_muted).child(placeholder)
+                } else {
+                    div().child(value)
+                })
+                .child(if caret_visible {
+                    div()
+                        .id(SharedString::from(format!("{selector}-caret")))
+                        .debug_selector(move || format!("{selector}-caret"))
+                        .w(px(CARET_WIDTH))
+                        .h(px(CARET_HEIGHT))
+                        .bg(theme.text)
+                        .flex_none()
+                } else {
+                    div().id(SharedString::from(format!("{selector}-caret-off")))
+                }),
+        )
 }
 
 /// Новое значение текстового поля по нажатой клавише.

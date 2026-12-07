@@ -11,16 +11,33 @@ use crate::state::AppState;
 use crate::theme::Theme;
 
 /// Инструменты в порядке отображения вместе с ключами перевода.
-const TOOLS: [(Tool, &str); 8] = [
-    (Tool::Selection, "tool-selection"),
-    (Tool::Brush, "tool-brush"),
-    (Tool::Eraser, "tool-eraser"),
-    (Tool::Line, "tool-line"),
-    (Tool::Circle, "tool-circle"),
-    (Tool::Rectangle, "tool-rectangle"),
-    (Tool::Triangle, "tool-triangle"),
-    (Tool::Bezier, "tool-bezier"),
-];
+fn tools() -> [(Tool, &'static str); 8] {
+    [
+        Tool::Selection,
+        Tool::Brush,
+        Tool::Eraser,
+        Tool::Line,
+        Tool::Circle,
+        Tool::Rectangle,
+        Tool::Triangle,
+        Tool::Bezier,
+    ]
+    .map(|tool| (tool, tool_key(tool)))
+}
+
+/// Ключ перевода названия инструмента.
+pub fn tool_key(tool: Tool) -> &'static str {
+    match tool {
+        Tool::Selection => "tool-selection",
+        Tool::Brush => "tool-brush",
+        Tool::Eraser => "tool-eraser",
+        Tool::Line => "tool-line",
+        Tool::Circle => "tool-circle",
+        Tool::Rectangle => "tool-rectangle",
+        Tool::Triangle => "tool-triangle",
+        Tool::Bezier => "tool-bezier",
+    }
+}
 
 /// Минимальная ширина кисти в единицах шрифта.
 const MIN_BRUSH_WIDTH: u32 = 1;
@@ -32,7 +49,7 @@ const MAX_BRUSH_WIDTH: u32 = 500;
 const MAX_BRUSH_SMOOTHING: u32 = 8;
 
 /// Отрисовка панели инструментов.
-pub fn render(state: &Entity<AppState>, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+pub fn render(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> impl IntoElement {
     let theme = Theme::new(state.read(cx).theme);
     let language = state.read(cx).language;
     let active = state.read(cx).tool.active;
@@ -53,7 +70,7 @@ pub fn render(state: &Entity<AppState>, _window: &mut Window, cx: &mut App) -> i
     });
 
     let mut grid = div().flex().flex_row().flex_wrap().gap_1().w_full();
-    for (tool, key) in TOOLS {
+    for (tool, key) in tools() {
         let label = t(language, key);
         grid = grid.child(tool_button(state, tool, key, label, tool == active, theme));
     }
@@ -84,6 +101,8 @@ pub fn render(state: &Entity<AppState>, _window: &mut Window, cx: &mut App) -> i
                 }),
             },
             theme,
+            window,
+            cx,
         ))
         .child(numeric_field(
             state,
@@ -102,6 +121,8 @@ pub fn render(state: &Entity<AppState>, _window: &mut Window, cx: &mut App) -> i
                 }),
             },
             theme,
+            window,
+            cx,
         ))
 }
 
@@ -145,6 +166,8 @@ fn numeric_field(
     label: String,
     spec: FieldSpec,
     theme: Theme,
+    window: &mut Window,
+    cx: &mut App,
 ) -> impl IntoElement {
     div()
         .flex()
@@ -152,7 +175,7 @@ fn numeric_field(
         .gap_1()
         .w_full()
         .child(div().text_sm().text_color(theme.text_muted).child(label))
-        .child(text_field(state, spec, theme))
+        .child(text_field(state, spec, theme, window, cx))
 }
 
 /// Подпись раздела панели.

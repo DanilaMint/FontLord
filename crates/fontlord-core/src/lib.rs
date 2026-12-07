@@ -8,4 +8,5 @@ pub mod document;
 pub mod editing;
 pub mod geometry;
 pub mod history;
+pub mod metrics;
 pub mod tools;

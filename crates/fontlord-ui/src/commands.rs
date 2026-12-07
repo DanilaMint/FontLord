@@ -6,10 +6,12 @@
 
 use std::path::{Path, PathBuf};
 
+use fluent_bundle::FluentArgs;
 use fontlord_core::document::{Language, ThemeKind};
 use fontlord_core::tools::Tool;
 use gpui::App;
 
+use crate::l10n::Localizer;
 use crate::menu::{DecompileFormat, ExportFormat, MenuAction};
 use crate::state::AppState;
 
@@ -170,34 +172,48 @@ pub fn export_to_file(
     project: &fontlord_core::document::Project,
     format: ExportFormat,
     path: &Path,
+    localizer: &Localizer,
 ) -> Result<(), String> {
     let bytes = fontlord_format::export::export_project(project, export_format(format))
-        .map_err(|error| format!("не удалось собрать шрифт: {error}"))?;
-    std::fs::write(path, bytes).map_err(|error| format!("не удалось записать файл: {error}"))
+        .map_err(|error| error_message(localizer, "error-export", &error))?;
+    std::fs::write(path, bytes)
+        .map_err(|error| error_message(localizer, "error-write-file", &error))
 }
 
 /// Сохранение проекта в файл.
 pub fn save_project_to_file(
     project: &fontlord_core::document::Project,
     path: &Path,
+    localizer: &Localizer,
 ) -> Result<(), String> {
     fontlord_format::project_io::save_project(project, path)
-        .map_err(|error| format!("не удалось сохранить проект: {error}"))
+        .map_err(|error| error_message(localizer, "error-save-project", &error))
 }
 
 /// Загрузка проекта из файла.
-pub fn load_project_from_file(path: &Path) -> Result<fontlord_core::document::Project, String> {
+pub fn load_project_from_file(
+    path: &Path,
+    localizer: &Localizer,
+) -> Result<fontlord_core::document::Project, String> {
     fontlord_format::project_io::load_project(path)
-        .map_err(|error| format!("не удалось открыть проект: {error}"))
+        .map_err(|error| error_message(localizer, "error-open-project", &error))
 }
 
 /// Импорт шрифта в проект.
 pub fn decompile_file(
     path: &Path,
     format: DecompileFormat,
+    localizer: &Localizer,
 ) -> Result<fontlord_core::document::Project, String> {
     fontlord_format::decompile::decompile_font_from_file(path, decompile_format(format))
-        .map_err(|error| format!("не удалось импортировать шрифт: {error}"))
+        .map_err(|error| error_message(localizer, "error-import-font", &error))
+}
+
+/// Локализованное сообщение об ошибке по ключу перевода.
+fn error_message(localizer: &Localizer, key: &str, error: &dyn std::fmt::Display) -> String {
+    let mut args = FluentArgs::new();
+    args.set("error", error.to_string());
+    localizer.t_with_args(key, &args)
 }
 
 #[cfg(test)]

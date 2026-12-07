@@ -43,6 +43,13 @@ pub(super) fn handle_mouse_down(
     window: &mut Window,
     cx: &mut App,
 ) {
+    // Клик по холсту переводит фокус на холст: иначе клавиши (например Delete)
+    // не доставляются его обработчику.
+    let canvas_focus = state.read(cx).canvas_focus.clone();
+    if let Some(handle) = canvas_focus {
+        window.focus(&handle);
+    }
+
     let screen = Point::new(f32::from(event.position.x), f32::from(event.position.y));
     let point = font_point(state, screen, window, cx);
 

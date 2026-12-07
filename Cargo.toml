@@ -5,7 +5,7 @@ members = ["crates/fontlord", "crates/fontlord-core", "crates/fontlord-format", 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.100"
 license = "LicenseRef-FontLord"
 repository = "https://github.com/fontlord/fontlord"
 

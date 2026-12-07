@@ -4,6 +4,7 @@ use gpui::{Bounds, Hsla, Pixels, Window, px};
 
 use fontlord_core::document::ElementId;
 use fontlord_core::geometry::{Path, Point as FontPoint, Segment};
+use fontlord_core::metrics::{Guideline, GuidelineKind};
 
 use crate::theme::Theme;
 
@@ -13,6 +14,18 @@ use super::tools_logic::{GRID_STEP, ViewTransform};
 const NODE_CIRCLE_POINTS: usize = 12;
 /// Радиус кружка опорной точки в пикселях.
 const NODE_RADIUS: f32 = 4.0;
+/// Толщина базовой линии в пикселях.
+const BASELINE_THICKNESS: f32 = 1.5;
+/// Толщина прочих направляющих в пикселях.
+const GUIDELINE_THICKNESS: f32 = 1.0;
+/// Длина штриха пунктирной линии в пикселях.
+const DASH_LENGTH: f32 = 6.0;
+/// Промежуток между штрихами пунктирной линии в пикселях.
+const DASH_GAP: f32 = 4.0;
+/// Прозрачность пунктирных направляющих.
+const DASHED_ALPHA: f32 = 0.45;
+/// Прозрачность границ выносных элементов.
+const EXTENDER_ALPHA: f32 = 0.6;
 
 /// Точка на экране в пикселях.
 type ScreenPoint = gpui::Point<Pixels>;
@@ -39,6 +52,8 @@ pub struct CanvasSnapshot {
     pub nodes: Vec<FontPoint>,
     /// «Резиновая» фигура или предпросмотр росчерка.
     pub preview: Option<Path>,
+    /// Направляющие линии шрифта.
+    pub guidelines: Vec<Guideline>,
     /// Палитра оформления.
     pub theme: Theme,
 }
@@ -46,6 +61,12 @@ pub struct CanvasSnapshot {
 /// Рисует снимок холста в окне.
 pub fn paint_snapshot(window: &mut Window, snapshot: &CanvasSnapshot) {
     paint_grid(window, &snapshot.transform, snapshot.theme.border);
+    paint_guidelines(
+        window,
+        &snapshot.guidelines,
+        &snapshot.transform,
+        &snapshot.theme,
+    );
     for element in &snapshot.elements {
         let color = if element.selected {
             snapshot.theme.accent
@@ -140,9 +161,71 @@ fn paint_rect(window: &mut Window, x: f32, y: f32, width: f32, height: f32, colo
     window.paint_path(path, color);
 }
 
+/// Пунктирная горизонтальная линия на экране: штрих и промежуток.
+fn paint_dashed_rect(window: &mut Window, x: f32, y: f32, width: f32, height: f32, color: Hsla) {
+    if width <= 0.0 || height <= 0.0 {
+        return;
+    }
+    let mut start = 0.0;
+    while start < width {
+        let dash = DASH_LENGTH.min(width - start);
+        paint_rect(window, x + start, y, dash, height, color);
+        start += DASH_LENGTH + DASH_GAP;
+    }
+}
+
+/// Цвет с изменённой прозрачностью.
+fn with_alpha(color: Hsla, alpha: f32) -> Hsla {
+    let mut faded = color;
+    faded.a = alpha;
+    faded
+}
+
+/// Направляющие линии шрифта: базовая, высоты строчных и прописных, выносные.
+fn paint_guidelines(
+    window: &mut Window,
+    guidelines: &[Guideline],
+    transform: &ViewTransform,
+    theme: &Theme,
+) {
+    let left = transform.origin.x;
+    let width = transform.width;
+    for guideline in guidelines {
+        let y = transform.to_screen(FontPoint::new(0.0, guideline.y)).y;
+        match guideline.kind {
+            GuidelineKind::Baseline => {
+                paint_rect(window, left, y, width, BASELINE_THICKNESS, theme.accent);
+            }
+            GuidelineKind::XHeight | GuidelineKind::CapHeight => {
+                paint_dashed_rect(
+                    window,
+                    left,
+                    y,
+                    width,
+                    GUIDELINE_THICKNESS,
+                    with_alpha(theme.accent, DASHED_ALPHA),
+                );
+            }
+            GuidelineKind::Ascender | GuidelineKind::Descender => {
+                paint_rect(
+                    window,
+                    left,
+                    y,
+                    width,
+                    GUIDELINE_THICKNESS,
+                    with_alpha(theme.text_muted, EXTENDER_ALPHA),
+                );
+            }
+        }
+    }
+}
+
 /// Строит путь GPUI по контурам глифа.
+///
+/// Заливка идёт по правилу nonzero: перекрывающиеся контуры объединяются, а не
+/// вычитаются друг из друга.
 fn build_gpui_path(path: &Path, transform: &ViewTransform) -> Option<gpui::Path<Pixels>> {
-    let mut builder = gpui::PathBuilder::default();
+    let mut builder = crate::fill::path_builder();
     let mut has_contours = false;
     for contour in &path.contours {
         if contour.segments.is_empty() {

@@ -8,8 +8,9 @@ use gpui::{
     TouchPhase, VisualTestContext, Window, div, point, px,
 };
 
-use fontlord_core::document::ElementKind;
+use fontlord_core::document::{ElementKind, Project};
 use fontlord_core::geometry::Point;
+use fontlord_core::metrics::GuidelineKind;
 use fontlord_core::tools::Tool;
 
 use fontlord_ui::canvas_view::tools_logic::ViewTransform;
@@ -199,5 +200,26 @@ fn middle_button_drag_pans_canvas(cx: &mut gpui::TestAppContext) {
     assert!(
         (pan_after.x - pan_before.x).abs() > f32::EPSILON,
         "вид холста сдвинулся"
+    );
+}
+
+/// Направляющие линии: пять линий при включённых и пустой список при выключенных.
+#[test]
+fn guidelines_for_returns_five_lines_when_enabled() {
+    let project = Project::default();
+
+    let guidelines = fontlord_ui::canvas_view::guidelines_for(&project, true);
+    assert_eq!(guidelines.len(), 5, "пять направляющих линий");
+
+    let baseline = guidelines
+        .iter()
+        .find(|line| line.kind == GuidelineKind::Baseline)
+        .expect("базовая линия есть");
+    assert_eq!(baseline.y, 0.0, "базовая линия проходит по нулю");
+
+    let hidden = fontlord_ui::canvas_view::guidelines_for(&project, false);
+    assert!(
+        hidden.is_empty(),
+        "выключенные направляющие не показываются"
     );
 }
