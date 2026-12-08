@@ -246,3 +246,46 @@ fn export_to_file_writes_expected_bytes() {
     let direct = export_project(&project, ExportFormat::TrueType).expect("TTF экспортируется");
     assert_eq!(written, direct);
 }
+
+#[test]
+fn export_all_writes_every_format() {
+    use fontlord_format::export::export_project_all_to_dir;
+
+    let project = sample_project();
+    let dir = tempfile::tempdir().expect("временный каталог");
+    let results = export_project_all_to_dir(&project, dir.path());
+
+    assert_eq!(results.len(), 5, "собираются все пять форматов");
+    for result in &results {
+        assert!(result.error.is_none(), "ошибка экспорта: {:?}", result.error);
+        let path = result.path.as_ref().expect("путь к файлу");
+        assert!(path.exists(), "файл {} не создан", path.display());
+        let bytes = std::fs::read(path).expect("файл читается");
+        assert!(!bytes.is_empty(), "файл {} пуст", path.display());
+    }
+
+    // Имена файлов соответствуют расширениям форматов.
+    let mut extensions: Vec<String> = results
+        .iter()
+        .filter_map(|result| result.path.as_ref())
+        .filter_map(|path| path.extension().map(|ext| ext.to_string_lossy().into_owned()))
+        .collect();
+    extensions.sort();
+    assert_eq!(extensions, vec!["eot", "otf", "ttf", "woff", "woff2"]);
+}
+
+#[test]
+fn export_all_reports_error_for_bad_project() {
+    use fontlord_format::export::export_project_all_to_dir;
+
+    // Проект без глифов нельзя собрать: ошибка должна быть в результате,
+    // а не падением.
+    let project = Project::default();
+    let dir = tempfile::tempdir().expect("временный каталог");
+    let results = export_project_all_to_dir(&project, dir.path());
+    assert_eq!(results.len(), 5);
+    assert!(
+        results.iter().any(|result| result.error.is_some()),
+        "ошибка пустого проекта должна быть сообщена"
+    );
+}
