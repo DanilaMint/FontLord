@@ -77,28 +77,21 @@ impl AppSettings {
     /// Каталог создаётся сразу: иначе нельзя проверить, что в него можно
     /// записывать.
     pub fn config_dir() -> Option<PathBuf> {
-        for candidate in Self::config_dir_candidates() {
-            if std::fs::create_dir_all(&candidate).is_ok() {
-                return Some(candidate);
-            }
-        }
-        None
+        Self::config_dir_candidates()
+            .into_iter()
+            .find(|candidate| std::fs::create_dir_all(candidate).is_ok())
     }
 
     /// Возможные каталоги настроек в порядке предпочтения.
     fn config_dir_candidates() -> Vec<PathBuf> {
         let mut candidates = Vec::new();
-        if let Some(dir) = std::env::var_os("XDG_CONFIG_HOME") {
-            if !dir.is_empty() {
-                candidates.push(PathBuf::from(dir).join(CONFIG_DIR_NAME));
-            }
+        if let Some(dir) = std::env::var_os("XDG_CONFIG_HOME").filter(|dir| !dir.is_empty()) {
+            candidates.push(PathBuf::from(dir).join(CONFIG_DIR_NAME));
         }
-        if let Some(home) = std::env::var_os("HOME") {
-            if !home.is_empty() {
-                let home = PathBuf::from(home);
-                candidates.push(home.join(".config").join(CONFIG_DIR_NAME));
-                candidates.push(home.join(".local").join("share").join(CONFIG_DIR_NAME));
-            }
+        if let Some(home) = std::env::var_os("HOME").filter(|home| !home.is_empty()) {
+            let home = PathBuf::from(home);
+            candidates.push(home.join(".config").join(CONFIG_DIR_NAME));
+            candidates.push(home.join(".local").join("share").join(CONFIG_DIR_NAME));
         }
         // Последний вариант — временный каталог: настройки не переживут
         // перезагрузку, но приложение продолжит работать.
