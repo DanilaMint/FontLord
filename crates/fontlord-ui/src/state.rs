@@ -10,7 +10,7 @@ use fontlord_core::document::{
 use fontlord_core::editing::selection::{self, Selection};
 use fontlord_core::geometry::{Path, Point};
 use fontlord_core::history::History;
-use fontlord_core::tools::{Tool, ToolState};
+use fontlord_core::tools::{OptimizationMode, Tool, ToolState};
 use gpui::FocusHandle;
 
 /// Масштаб холста по умолчанию (пикселей на единицу шрифта).
@@ -84,6 +84,16 @@ pub struct AppState {
     pub pan: Point,
     /// Показывать ли направляющие линии на холсте.
     pub show_guidelines: bool,
+    /// Занято ли приложение долгой операцией (сборка или импорт шрифта).
+    pub busy: bool,
+    /// Режим оптимизации росчерка кисти.
+    pub optimization: OptimizationMode,
+    /// Выбранный диапазон кодов Unicode (начало и конец включительно).
+    pub glyph_range: Option<(u32, u32)>,
+    /// Страница показа диапазона Unicode.
+    pub glyph_range_page: usize,
+    /// Инструмент, над которым наведён курсор (для подсказки с названием).
+    pub hovered_tool: Option<Tool>,
 }
 
 impl Default for AppState {
@@ -131,6 +141,11 @@ impl AppState {
             zoom: DEFAULT_ZOOM,
             pan: Point::new(0.0, 0.0),
             show_guidelines: true,
+            busy: false,
+            optimization: OptimizationMode::default(),
+            glyph_range: None,
+            glyph_range_page: 0,
+            hovered_tool: None,
         }
     }
 

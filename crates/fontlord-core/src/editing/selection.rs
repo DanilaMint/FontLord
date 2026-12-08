@@ -84,6 +84,47 @@ pub fn move_elements(glyph: &mut Glyph, ids: &[ElementId], delta: Point) {
     }
 }
 
+/// Элементы глифа, чьи границы пересекаются с прямоугольником.
+///
+/// Работает как «резиновая» рамка: выделяются все элементы, которые хоть
+/// чуть касаются прямоугольника, поэтому простое касание границ тоже
+/// считается пересечением.
+pub fn select_in_rect(glyph: &Glyph, rect: Bounds) -> Vec<ElementId> {
+    glyph
+        .elements
+        .iter()
+        .filter(|element| {
+            element
+                .path
+                .bounds()
+                .is_some_and(|bounds| bounds.overlaps_touching(&rect))
+        })
+        .map(|element| element.id)
+        .collect()
+}
+
+/// Масштабирует выделенные элементы относительно точки `center`.
+///
+/// `factor` должен быть больше нуля.
+pub fn scale_elements(glyph: &mut Glyph, ids: &[ElementId], center: Point, factor: f32) {
+    for element in &mut glyph.elements {
+        if ids.contains(&element.id) {
+            element.path.scale_about(center, factor);
+        }
+    }
+}
+
+/// Поворачивает выделенные элементы вокруг точки `center` на угол `angle_rad`.
+///
+/// Положительный угол — поворот против часовой стрелки.
+pub fn rotate_elements(glyph: &mut Glyph, ids: &[ElementId], center: Point, angle_rad: f32) {
+    for element in &mut glyph.elements {
+        if ids.contains(&element.id) {
+            element.path.rotate_about(center, angle_rad);
+        }
+    }
+}
+
 /// Удаляет выделенные элементы; возвращает количество удалённых.
 pub fn delete_elements(glyph: &mut Glyph, ids: &[ElementId]) -> usize {
     let before = glyph.elements.len();
@@ -280,6 +321,68 @@ mod tests {
             ));
         }
         glyph
+    }
+
+    #[test]
+    fn select_in_rect_picks_touching_and_overlapping_elements() {
+        let glyph = glyph_with_two_elements();
+        // Прямоугольник касается первого элемента и перекрывает второй.
+        let rect = Bounds {
+            min: Point::new(100.0, 0.0),
+            max: Point::new(250.0, 100.0),
+        };
+        let ids = select_in_rect(&glyph, rect);
+        assert_eq!(ids, vec![ElementId(1), ElementId(2)]);
+    }
+
+    #[test]
+    fn select_in_rect_skips_elements_outside() {
+        let glyph = glyph_with_two_elements();
+        let rect = Bounds {
+            min: Point::new(400.0, 400.0),
+            max: Point::new(500.0, 500.0),
+        };
+        assert!(select_in_rect(&glyph, rect).is_empty());
+    }
+
+    #[test]
+    fn scale_elements_scales_only_selected_ones() {
+        let mut glyph = glyph_with_two_elements();
+        scale_elements(&mut glyph, &[ElementId(1)], Point::new(0.0, 0.0), 2.0);
+        let first = glyph.elements[0].path.bounds().expect("bounds");
+        let second = glyph.elements[1].path.bounds().expect("bounds");
+        assert_eq!(first.min, Point::new(0.0, 0.0));
+        assert_eq!(first.max, Point::new(200.0, 200.0));
+        assert_eq!(second.min, Point::new(200.0, 0.0));
+    }
+
+    #[test]
+    fn scale_elements_keeps_center_fixed() {
+        let mut glyph = glyph_with_two_elements();
+        scale_elements(&mut glyph, &[ElementId(1)], Point::new(50.0, 50.0), 3.0);
+        let first = glyph.elements[0].path.bounds().expect("bounds");
+        // Точка центра (50, 50) остаётся на месте, остальные отходят от неё.
+        assert_eq!(first.min, Point::new(-100.0, -100.0));
+        assert_eq!(first.max, Point::new(200.0, 200.0));
+    }
+
+    #[test]
+    fn rotate_elements_rotates_only_selected_ones() {
+        let mut glyph = glyph_with_two_elements();
+        rotate_elements(
+            &mut glyph,
+            &[ElementId(1)],
+            Point::new(0.0, 0.0),
+            std::f32::consts::FRAC_PI_2,
+        );
+        let first = glyph.elements[0].path.bounds().expect("bounds");
+        let second = glyph.elements[1].path.bounds().expect("bounds");
+        // Прямоугольник (0..100, 0..100) после поворота стал (0..-100, 0..100).
+        assert!((first.min.x + 100.0).abs() < 1e-4);
+        assert!((first.max.x).abs() < 1e-4);
+        assert!((first.min.y).abs() < 1e-4);
+        assert!((first.max.y - 100.0).abs() < 1e-4);
+        assert_eq!(second.min, Point::new(200.0, 0.0));
     }
 
     #[test]

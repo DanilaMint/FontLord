@@ -1,7 +1,10 @@
 //! Док-разметка интерфейса: три области и панели внутри них.
 
+use serde::{Deserialize, Serialize};
+
 /// Панель интерфейса.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PanelId {
     /// Основной холст рисования с вкладками глифов.
     Drawing,
@@ -37,7 +40,7 @@ pub enum DockRegion {
 }
 
 /// Раскладка дока: какие панели в каких областях и какова ширина областей.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DockLayout {
     pub left: Vec<PanelId>,
     pub center: Vec<PanelId>,
@@ -78,6 +81,27 @@ impl DockLayout {
         self.panels_mut(target).push(panel);
     }
 
+    /// Сдвигает панель по вертикали внутри её области.
+    ///
+    /// `delta` — число позиций: положительное значение двигает панель вниз,
+    /// отрицательное — вверх. Панель не выходит за границы области.
+    pub fn move_panel_within_region(&mut self, panel: PanelId, delta: isize) {
+        for region in [DockRegion::Left, DockRegion::Center, DockRegion::Right] {
+            let panels = self.panels_mut(region);
+            let Some(position) = panels.iter().position(|current| *current == panel) else {
+                continue;
+            };
+            let target = (position as isize + delta)
+                .clamp(0, panels.len().saturating_sub(1) as isize) as usize;
+            if target == position {
+                return;
+            }
+            let item = panels.remove(position);
+            panels.insert(target, item);
+            return;
+        }
+    }
+
     fn panels_mut(&mut self, region: DockRegion) -> &mut Vec<PanelId> {
         match region {
             DockRegion::Left => &mut self.left,
@@ -103,5 +127,31 @@ mod tests {
     fn default_layout_has_drawing_in_center() {
         let layout = DockLayout::default();
         assert!(layout.center.contains(&PanelId::Drawing));
+    }
+
+    #[test]
+    fn panel_moves_vertically_inside_region() {
+        let mut layout = DockLayout::default();
+        layout.move_panel_within_region(PanelId::Tools, 1);
+        assert_eq!(layout.left[1], PanelId::Tools);
+        layout.move_panel_within_region(PanelId::Tools, -1);
+        assert_eq!(layout.left[0], PanelId::Tools);
+    }
+
+    #[test]
+    fn panel_does_not_leave_region_bounds() {
+        let mut layout = DockLayout::default();
+        layout.move_panel_within_region(PanelId::Tools, -5);
+        assert_eq!(layout.left[0], PanelId::Tools);
+        layout.move_panel_within_region(PanelId::Tools, 5);
+        assert_eq!(layout.left[layout.left.len() - 1], PanelId::Tools);
+    }
+
+    #[test]
+    fn layout_round_trips_through_json() {
+        let layout = DockLayout::default();
+        let json = serde_json::to_string(&layout).expect("сериализация");
+        let restored: DockLayout = serde_json::from_str(&json).expect("десериализация");
+        assert_eq!(layout, restored);
     }
 }

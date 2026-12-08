@@ -40,5 +40,11 @@ unused_workspace_dependencies = "allow"
 # Локальная копия xattr 0.2.3 с исправлением несовместимости с libc >= 0.2.19x:
 # крейт не публикует ENOATTR для Linux. Оригинал: MIT OR Apache-2.0,
 # лицензии сохранены в vendor/xattr.
+#
+# Локальная копия zed-xim 0.4.0-zed: оригинал падал с `expect("Encoding Error")`
+# при некорректной кодировке составного текста XIM (ввод текста в превью).
+# Теперь ошибка кодировки логируется и commit пропускается. Оригинал: MIT,
+# лицензия сохранена в vendor/zed-xim.
 [patch.crates-io]
 xattr = { path = "vendor/xattr" }
+zed-xim = { path = "vendor/zed-xim" }

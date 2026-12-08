@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use fontlord_core::document::{Language, ThemeKind};
+use fontlord_core::tools::OptimizationMode;
 use gpui::prelude::*;
 use gpui::{App, IntoElement, SharedString, div, px};
 
@@ -61,7 +62,7 @@ pub enum DecompileFormat {
 /// Инструмент рисования.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToolId {
-    Selection,
+    Cursor,
     Brush,
     Eraser,
     Line,
@@ -69,6 +70,8 @@ pub enum ToolId {
     Rectangle,
     Triangle,
     Bezier,
+    Zoom,
+    Transform,
 }
 
 /// Действие пункта меню.
@@ -80,6 +83,8 @@ pub enum MenuAction {
     SaveAs,
     Close,
     Export(ExportFormat),
+    /// Экспорт проекта во все поддерживаемые форматы сразу.
+    ExportAll,
     Decompile(DecompileFormat),
     Undo,
     Redo,
@@ -91,6 +96,8 @@ pub enum MenuAction {
     SetTheme(ThemeKind),
     SetTool(ToolId),
     SetLanguage(Language),
+    /// Режим оптимизации росчерка кисти.
+    SetOptimization(OptimizationMode),
     OpenDocs,
     About,
     License,
@@ -115,12 +122,33 @@ impl MenuItem {
     }
 }
 
+/// Вложенный список пункта меню: раскрывается по наведению.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MenuSubmenu {
+    /// Название группы (например, «Тема»).
+    pub label: String,
+    /// Пункты группы.
+    pub items: Vec<MenuItem>,
+}
+
+impl MenuSubmenu {
+    pub fn new(label: impl Into<String>, items: Vec<MenuItem>) -> Self {
+        Self {
+            label: label.into(),
+            items,
+        }
+    }
+}
+
 /// Верхнее меню.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Menu {
     pub id: MenuId,
     pub title: String,
+    /// Обычные пункты меню.
     pub items: Vec<MenuItem>,
+    /// Вложенные списки: по умолчанию свёрнуты, раскрываются по наведению.
+    pub submenus: Vec<MenuSubmenu>,
 }
 
 impl Menu {
@@ -129,7 +157,14 @@ impl Menu {
             id,
             title: title.into(),
             items,
+            submenus: Vec::new(),
         }
+    }
+
+    /// Меню с вложенными списками.
+    pub fn with_submenus(mut self, submenus: Vec<MenuSubmenu>) -> Self {
+        self.submenus = submenus;
+        self
     }
 }
 
@@ -163,6 +198,11 @@ pub fn build_menus(localizer: &Localizer) -> Vec<Menu> {
             MenuId::Export,
             localizer.t("menu-export"),
             vec![
+                MenuItem::new(
+                    localizer.t("export-all"),
+                    None,
+                    MenuAction::ExportAll,
+                ),
                 MenuItem::new(
                     localizer.t("export-truetype"),
                     None,
@@ -245,6 +285,10 @@ pub fn build_menus(localizer: &Localizer) -> Vec<Menu> {
         Menu::new(
             MenuId::View,
             localizer.t("menu-view"),
+            Vec::new(),
+        )
+        .with_submenus(vec![MenuSubmenu::new(
+            localizer.t("menu-view-theme"),
             vec![
                 MenuItem::new(
                     localizer.t("view-theme-dark"),
@@ -262,15 +306,15 @@ pub fn build_menus(localizer: &Localizer) -> Vec<Menu> {
                     MenuAction::SetTheme(ThemeKind::System),
                 ),
             ],
-        ),
+        )]),
         Menu::new(
             MenuId::Tools,
             localizer.t("menu-tools"),
             vec![
                 MenuItem::new(
-                    localizer.t("tool-selection"),
+                    localizer.t("tool-cursor"),
                     Some("Alt+S"),
-                    MenuAction::SetTool(ToolId::Selection),
+                    MenuAction::SetTool(ToolId::Cursor),
                 ),
                 MenuItem::new(
                     localizer.t("tool-brush"),
@@ -307,24 +351,60 @@ pub fn build_menus(localizer: &Localizer) -> Vec<Menu> {
                     Some("Alt+B"),
                     MenuAction::SetTool(ToolId::Bezier),
                 ),
+                MenuItem::new(
+                    localizer.t("tool-zoom"),
+                    Some("Alt+Z"),
+                    MenuAction::SetTool(ToolId::Zoom),
+                ),
+                MenuItem::new(
+                    localizer.t("tool-transform"),
+                    None,
+                    MenuAction::SetTool(ToolId::Transform),
+                ),
             ],
         ),
         Menu::new(
             MenuId::Settings,
             localizer.t("menu-settings"),
-            vec![
-                MenuItem::new(
-                    localizer.t("settings-language-english"),
-                    None,
-                    MenuAction::SetLanguage(Language::English),
-                ),
-                MenuItem::new(
-                    localizer.t("settings-language-russian"),
-                    None,
-                    MenuAction::SetLanguage(Language::Russian),
-                ),
-            ],
-        ),
+            Vec::new(),
+        )
+        .with_submenus(vec![
+            MenuSubmenu::new(
+                localizer.t("menu-settings-language"),
+                vec![
+                    MenuItem::new(
+                        localizer.t("settings-language-english"),
+                        None,
+                        MenuAction::SetLanguage(Language::English),
+                    ),
+                    MenuItem::new(
+                        localizer.t("settings-language-russian"),
+                        None,
+                        MenuAction::SetLanguage(Language::Russian),
+                    ),
+                ],
+            ),
+            MenuSubmenu::new(
+                localizer.t("menu-settings-optimization"),
+                vec![
+                    MenuItem::new(
+                        localizer.t("optimization-aggressive"),
+                        None,
+                        MenuAction::SetOptimization(OptimizationMode::Aggressive),
+                    ),
+                    MenuItem::new(
+                        localizer.t("optimization-balanced"),
+                        None,
+                        MenuAction::SetOptimization(OptimizationMode::Balanced),
+                    ),
+                    MenuItem::new(
+                        localizer.t("optimization-none"),
+                        None,
+                        MenuAction::SetOptimization(OptimizationMode::None),
+                    ),
+                ],
+            ),
+        ]),
         Menu::new(
             MenuId::Help,
             localizer.t("menu-help"),
@@ -337,14 +417,21 @@ pub fn build_menus(localizer: &Localizer) -> Vec<Menu> {
     ]
 }
 
+/// Обработчик наведения на пункт с вложенным списком.
+///
+/// `None` — курсор ушёл с пункта, вложенный список нужно закрыть.
+pub type SubmenuHoverHandler = Rc<dyn Fn(Option<usize>, &mut App)>;
+
 /// Отрисовка выпадающего списка меню.
 ///
 /// У каждого пункта подпись слева, горячая клавиша — справа приглушённым
-/// цветом, как в настольных приложениях.
+/// цветом, как в настольных приложениях. Пункты с вложенными списками
+/// помечены значком `▶`; сами списки свёрнуты и раскрываются по наведению.
 pub fn render_dropdown(
     menu: &Menu,
     theme: &Theme,
     on_select: MenuSelectHandler,
+    on_submenu_hover: SubmenuHoverHandler,
 ) -> impl IntoElement {
     let mut list = div()
         .flex()
@@ -358,18 +445,137 @@ pub fn render_dropdown(
         .border_color(theme.border);
 
     for (index, item) in menu.items.iter().enumerate() {
+        list = list.child(render_item(
+            menu,
+            index,
+            item,
+            theme,
+            &on_select,
+            &on_submenu_hover,
+            None,
+        ));
+    }
+
+    for (index, submenu) in menu.submenus.iter().enumerate() {
+        list = list.child(render_submenu_entry(
+            menu,
+            index,
+            submenu,
+            theme,
+            &on_select,
+            &on_submenu_hover,
+        ));
+    }
+
+    list
+}
+
+/// Пункт выпадающего списка меню.
+fn render_item(
+    menu: &Menu,
+    index: usize,
+    item: &MenuItem,
+    theme: &Theme,
+    on_select: &MenuSelectHandler,
+    on_submenu_hover: &SubmenuHoverHandler,
+    submenu_index: Option<usize>,
+) -> impl IntoElement {
+    let action = item.action;
+    let label = item.label.clone();
+    let shortcut = item.shortcut.clone();
+    let handler = on_select.clone();
+    let hover_handler = on_submenu_hover.clone();
+    let selector = format!("menu-item-{}-{index}", menu_index(menu.id));
+
+    div()
+        .id(SharedString::from(selector.clone()))
+        .debug_selector(move || selector.clone())
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap_4()
+        .px_3()
+        .py_1()
+        .text_sm()
+        .text_color(theme.text)
+        .cursor_pointer()
+        .hover(|style| style.bg(theme.elevated))
+        .on_click(move |_, _, cx| handler(action, cx))
+        .on_hover(move |hovered, _, cx| {
+            if let Some(submenu_index) = submenu_index {
+                hover_handler(if *hovered { Some(submenu_index) } else { None }, cx);
+            }
+        })
+        .child(label)
+        .child(
+            div()
+                .text_sm()
+                .text_color(theme.text_muted)
+                .child(shortcut.unwrap_or_default()),
+        )
+}
+
+/// Пункт с вложенным списком: название группы и значок раскрытия.
+fn render_submenu_entry(
+    menu: &Menu,
+    index: usize,
+    submenu: &MenuSubmenu,
+    theme: &Theme,
+    on_select: &MenuSelectHandler,
+    on_submenu_hover: &SubmenuHoverHandler,
+) -> impl IntoElement {
+    let label = submenu.label.clone();
+    let hover_handler = on_submenu_hover.clone();
+    let selector = format!("menu-submenu-{}-{index}", menu_index(menu.id));
+
+    div()
+        .id(SharedString::from(selector.clone()))
+        .debug_selector(move || selector.clone())
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap_4()
+        .px_3()
+        .py_1()
+        .text_sm()
+        .text_color(theme.text)
+        .cursor_pointer()
+        .hover(|style| style.bg(theme.elevated))
+        .on_hover(move |hovered, _, cx| {
+            hover_handler(if *hovered { Some(index) } else { None }, cx);
+        })
+        .child(label)
+        .child(div().text_sm().text_color(theme.text_muted).child("▶"))
+}
+
+/// Отрисовка раскрытого вложенного списка.
+pub fn render_submenu(
+    submenu: &MenuSubmenu,
+    theme: &Theme,
+    on_select: MenuSelectHandler,
+) -> impl IntoElement {
+    let mut list = div()
+        .flex()
+        .flex_col()
+        .min_w(px(200.0))
+        .py_1()
+        .rounded_md()
+        .shadow_md()
+        .bg(theme.surface)
+        .border_1()
+        .border_color(theme.border);
+
+    for (index, item) in submenu.items.iter().enumerate() {
         let action = item.action;
         let label = item.label.clone();
         let shortcut = item.shortcut.clone();
         let handler = on_select.clone();
-
         list = list.child(
             div()
-                .id(SharedString::from(format!(
-                    "menu-item-{}-{index}",
-                    menu_index(menu.id)
-                )))
-                .debug_selector(|| format!("menu-item-{}-{index}", menu_index(menu.id)))
+                .id(SharedString::from(format!("submenu-item-{index}")))
+                .debug_selector(|| format!("submenu-item-{index}"))
                 .flex()
                 .flex_row()
                 .items_center()

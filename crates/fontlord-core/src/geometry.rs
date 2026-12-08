@@ -74,6 +74,19 @@ impl Point {
         self.x.is_finite() && self.y.is_finite()
     }
 
+    /// Поворот точки вокруг `center` на угол `angle_rad` (в радианах).
+    ///
+    /// Положительный угол — поворот против часовой стрелки.
+    pub fn rotate_about(self, center: Point, angle_rad: f32) -> Point {
+        let (sin, cos) = angle_rad.sin_cos();
+        let dx = self.x - center.x;
+        let dy = self.y - center.y;
+        Point::new(
+            center.x + dx * cos - dy * sin,
+            center.y + dx * sin + dy * cos,
+        )
+    }
+
     /// Расстояние от точки до отрезка.
     pub fn distance_to_segment(self, a: Point, b: Point) -> f32 {
         let ab = b - a;
@@ -369,6 +382,54 @@ impl Path {
         }
     }
 
+    /// Масштабирует все точки пути относительно точки `center`.
+    ///
+    /// `factor` должен быть больше нуля; при `factor == 1.0` путь не меняется.
+    pub fn scale_about(&mut self, center: Point, factor: f32) {
+        for contour in &mut self.contours {
+            contour.start = scale_point_about(contour.start, center, factor);
+            for segment in &mut contour.segments {
+                *segment = match *segment {
+                    Segment::Line(to) => {
+                        Segment::Line(scale_point_about(to, center, factor))
+                    }
+                    Segment::Quad(control, to) => Segment::Quad(
+                        scale_point_about(control, center, factor),
+                        scale_point_about(to, center, factor),
+                    ),
+                    Segment::Cubic(c1, c2, to) => Segment::Cubic(
+                        scale_point_about(c1, center, factor),
+                        scale_point_about(c2, center, factor),
+                        scale_point_about(to, center, factor),
+                    ),
+                };
+            }
+        }
+    }
+
+    /// Поворачивает все точки пути вокруг точки `center` на угол `angle_rad`.
+    ///
+    /// Положительный угол — поворот против часовой стрелки.
+    pub fn rotate_about(&mut self, center: Point, angle_rad: f32) {
+        for contour in &mut self.contours {
+            contour.start = contour.start.rotate_about(center, angle_rad);
+            for segment in &mut contour.segments {
+                *segment = match *segment {
+                    Segment::Line(to) => Segment::Line(to.rotate_about(center, angle_rad)),
+                    Segment::Quad(control, to) => Segment::Quad(
+                        control.rotate_about(center, angle_rad),
+                        to.rotate_about(center, angle_rad),
+                    ),
+                    Segment::Cubic(c1, c2, to) => Segment::Cubic(
+                        c1.rotate_about(center, angle_rad),
+                        c2.rotate_about(center, angle_rad),
+                        to.rotate_about(center, angle_rad),
+                    ),
+                };
+            }
+        }
+    }
+
     /// Расстояние от точки до ближайшей кривой пути.
     /// `None`, если путь пуст.
     pub fn distance_to_point(&self, point: Point, steps: u32) -> Option<f32> {
@@ -395,6 +456,14 @@ impl Path {
         }
         best
     }
+}
+
+/// Масштабирование точки относительно центра масштабирования.
+fn scale_point_about(point: Point, center: Point, factor: f32) -> Point {
+    Point::new(
+        center.x + (point.x - center.x) * factor,
+        center.y + (point.y - center.y) * factor,
+    )
 }
 
 /// Границы одного контура; `None`, если контур пуст.
@@ -480,6 +549,25 @@ impl Bounds {
             (self.min.x + self.max.x) * 0.5,
             (self.min.y + self.max.y) * 0.5,
         )
+    }
+
+    /// Пересекаются ли прямоугольники по площади.
+    ///
+    /// Касание границ пересечением не считается: прямоугольники должны
+    /// иметь общую область положительной площади.
+    pub fn intersects(&self, other: &Bounds) -> bool {
+        self.min.x < other.max.x
+            && other.min.x < self.max.x
+            && self.min.y < other.max.y
+            && other.min.y < self.max.y
+    }
+
+    /// Пересекаются ли прямоугольники хотя бы по одной точке (включая касание).
+    pub fn overlaps_touching(&self, other: &Bounds) -> bool {
+        self.min.x <= other.max.x
+            && other.min.x <= self.max.x
+            && self.min.y <= other.max.y
+            && other.min.y <= self.max.y
     }
 
     /// Содержит ли прямоугольник точку (с допуском).
@@ -617,6 +705,147 @@ mod tests {
     fn parallel_flatten_matches_sequential_bit_for_bit() {
         let path = many_contour_path(300);
         assert_eq!(path.flatten(8), path.flatten_sequential(8));
+    }
+
+    #[test]
+    fn point_rotates_about_center_counter_clockwise() {
+        let center = Point::new(10.0, 10.0);
+        // Поворот на 90° против часовой стрелки: (1, 0) -> (0, 1).
+        let rotated = Point::new(11.0, 10.0).rotate_about(center, std::f32::consts::FRAC_PI_2);
+        assert!((rotated.x - 10.0).abs() < 1e-5);
+        assert!((rotated.y - 11.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn rotating_by_zero_angle_keeps_point() {
+        let point = Point::new(3.0, 7.0);
+        let rotated = point.rotate_about(Point::new(1.0, 1.0), 0.0);
+        assert!((rotated.x - point.x).abs() < 1e-6);
+        assert!((rotated.y - point.y).abs() < 1e-6);
+    }
+
+    #[test]
+    fn full_turn_returns_point_to_same_place() {
+        let point = Point::new(-4.0, 9.0);
+        let rotated = point.rotate_about(Point::new(2.0, 2.0), 2.0 * std::f32::consts::PI);
+        assert!((rotated.x - point.x).abs() < 1e-4);
+        assert!((rotated.y - point.y).abs() < 1e-4);
+    }
+
+    /// Путь с сегментами всех типов.
+    fn mixed_path() -> Path {
+        let mut path = Path::new();
+        let mut contour = Contour::new(Point::new(0.0, 0.0));
+        contour.segments.push(Segment::Line(Point::new(10.0, 0.0)));
+        contour.segments.push(Segment::Quad(
+            Point::new(15.0, 5.0),
+            Point::new(10.0, 10.0),
+        ));
+        contour
+            .segments
+            .push(Segment::Cubic(Point::new(5.0, 12.0), Point::new(0.0, 12.0), Point::new(0.0, 0.0)));
+        path.contours.push(contour);
+        path
+    }
+
+    #[test]
+    fn scale_about_multiplies_distances_from_center() {
+        let mut path = mixed_path();
+        path.scale_about(Point::new(0.0, 0.0), 2.0);
+        let bounds = path.bounds().expect("границы вычисляются");
+        assert!((bounds.max.x - 30.0).abs() < 1e-4);
+        assert!((bounds.max.y - 24.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn scale_about_with_unit_factor_keeps_path() {
+        let original = mixed_path();
+        let mut path = original.clone();
+        path.scale_about(Point::new(5.0, 5.0), 1.0);
+        assert_eq!(path, original);
+    }
+
+    #[test]
+    fn scale_about_keeps_center_point_fixed() {
+        let mut path = Path::new();
+        let mut contour = Contour::new(Point::new(50.0, 50.0));
+        contour.segments.push(Segment::Line(Point::new(60.0, 50.0)));
+        path.contours.push(contour);
+        path.scale_about(Point::new(50.0, 50.0), 3.0);
+        assert_eq!(path.contours[0].start, Point::new(50.0, 50.0));
+        assert_eq!(
+            path.contours[0].segments[0],
+            Segment::Line(Point::new(80.0, 50.0))
+        );
+    }
+
+    #[test]
+    fn rotate_about_turns_path_by_angle() {
+        let mut path = Path::new();
+        let mut contour = Contour::new(Point::new(1.0, 0.0));
+        contour.segments.push(Segment::Line(Point::new(2.0, 0.0)));
+        path.contours.push(contour);
+        path.rotate_about(Point::new(0.0, 0.0), std::f32::consts::FRAC_PI_2);
+        assert!((path.contours[0].start.x - 0.0).abs() < 1e-5);
+        assert!((path.contours[0].start.y - 1.0).abs() < 1e-5);
+        let Segment::Line(to) = path.contours[0].segments[0] else {
+            panic!("ожидался отрезок");
+        };
+        assert!((to.x - 0.0).abs() < 1e-5);
+        assert!((to.y - 2.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn rotate_about_transforms_control_points_of_curves() {
+        let mut path = mixed_path();
+        path.rotate_about(Point::new(0.0, 0.0), std::f32::consts::FRAC_PI_2);
+        let Segment::Quad(control, _) = path.contours[0].segments[1] else {
+            panic!("ожидалась квадратичная кривая");
+        };
+        // Точка (15, 5) после поворота на 90° становится (-5, 15).
+        assert!((control.x + 5.0).abs() < 1e-4);
+        assert!((control.y - 15.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn bounds_intersect_when_overlapping_by_area() {
+        let a = Bounds {
+            min: Point::new(0.0, 0.0),
+            max: Point::new(10.0, 10.0),
+        };
+        let b = Bounds {
+            min: Point::new(5.0, 5.0),
+            max: Point::new(15.0, 15.0),
+        };
+        assert!(a.intersects(&b));
+        assert!(b.intersects(&a));
+    }
+
+    #[test]
+    fn touching_bounds_do_not_intersect() {
+        let a = Bounds {
+            min: Point::new(0.0, 0.0),
+            max: Point::new(10.0, 10.0),
+        };
+        let b = Bounds {
+            min: Point::new(10.0, 0.0),
+            max: Point::new(20.0, 10.0),
+        };
+        assert!(!a.intersects(&b));
+        assert!(!b.intersects(&a));
+    }
+
+    #[test]
+    fn disjoint_bounds_do_not_intersect() {
+        let a = Bounds {
+            min: Point::new(0.0, 0.0),
+            max: Point::new(10.0, 10.0),
+        };
+        let b = Bounds {
+            min: Point::new(20.0, 20.0),
+            max: Point::new(30.0, 30.0),
+        };
+        assert!(!a.intersects(&b));
     }
 
     #[test]

@@ -41,7 +41,7 @@ view-theme-dark = Темная
 view-theme-light = Светлая
 view-theme-system = Как в системе
 
-tool-selection = Выделение
+tool-cursor = Курсор
 tool-brush = Кисть
 tool-eraser = Ластик
 tool-line = Линия
@@ -62,7 +62,7 @@ about-version = FontLord {version}
 panel-drawing = Рисование
 panel-tools = Инструменты
 panel-glyph-picker = Выбор глифа
-panel-preview = Превью
+panel-preview = Предпросмотр
 panel-ligatures = Лигатуры
 
 license-title = Лицензия FontLord
@@ -141,3 +141,29 @@ guidelines-x-height = Высота строчных
 guidelines-cap-height = Высота прописных
 guidelines-ascender = Верхний выносной
 guidelines-descender = Нижний выносной
+
+menu-view-theme = Тема
+menu-settings-language = Язык
+menu-settings-optimization = Оптимизация
+
+optimization-aggressive = Агрессивный
+optimization-balanced = Сбалансированный
+optimization-none = Нет
+
+tool-cursor = Курсор
+tool-zoom = Масштаб
+tool-transform = Трансформация
+
+export-all = Экспортировать все форматы
+
+unicode-block-pua = Частная область использования
+unicode-block-supplementary-pua-a = Дополнительная частная область A
+unicode-block-supplementary-pua-b = Дополнительная частная область B
+
+panel-glyph-range-from = От кода
+panel-glyph-range-to = До кода
+panel-glyph-range-all = Весь диапазон Unicode
+
+status-compiling = Компиляция шрифта
+status-decompiling = Декомпиляция шрифта
+status-exporting = Экспорт шрифта

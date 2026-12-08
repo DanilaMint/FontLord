@@ -41,7 +41,7 @@ view-theme-dark = Dark
 view-theme-light = Light
 view-theme-system = Follow system
 
-tool-selection = Selection
+tool-cursor = Cursor
 tool-brush = Brush
 tool-eraser = Eraser
 tool-line = Line
@@ -141,3 +141,29 @@ guidelines-x-height = Lowercase height
 guidelines-cap-height = Cap height
 guidelines-ascender = Ascender
 guidelines-descender = Descender
+
+menu-view-theme = Theme
+menu-settings-language = Language
+menu-settings-optimization = Optimization
+
+optimization-aggressive = Aggressive
+optimization-balanced = Balanced
+optimization-none = None
+
+tool-cursor = Cursor
+tool-zoom = Zoom
+tool-transform = Transform
+
+export-all = Export all formats
+
+unicode-block-pua = Private Use Area
+unicode-block-supplementary-pua-a = Supplementary Private Use Area-A
+unicode-block-supplementary-pua-b = Supplementary Private Use Area-B
+
+panel-glyph-range-from = From code
+panel-glyph-range-to = To code
+panel-glyph-range-all = Whole Unicode range
+
+status-compiling = Compiling font
+status-decompiling = Decompiling font
+status-exporting = Exporting font

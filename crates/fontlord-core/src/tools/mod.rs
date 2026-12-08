@@ -2,6 +2,7 @@
 
 pub mod brush;
 pub mod hittest;
+pub mod optimize;
 pub mod shapes;
 
 use serde::{Deserialize, Serialize};
@@ -11,8 +12,8 @@ use crate::geometry::Point;
 /// Инструмент рисования.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Tool {
-    /// Выделение и перемещение готовых объектов.
-    Selection,
+    /// Выбор и перемещение готовых объектов.
+    Cursor,
     /// Рисование росчерком.
     Brush,
     /// Удаление объектов.
@@ -27,6 +28,26 @@ pub enum Tool {
     Triangle,
     /// Редактирование опорных точек кривых.
     Bezier,
+    /// Масштабирование холста.
+    Zoom,
+    /// Масштабирование и поворот выделенных объектов.
+    Transform,
+}
+
+/// Режим оптимизации росчерка кисти.
+///
+/// Оптимизатор убирает лишние точки ломаной и сглаживает дрожание мыши:
+/// агрессивный режим может потерять мелкие детали.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OptimizationMode {
+    /// Без оптимизации: точки сохраняются как есть.
+    None,
+    /// Стандартный режим: умеренное сглаживание и упрощение.
+    #[default]
+    Balanced,
+    /// Максимальное сглаживание и упрощение, возможна потеря деталей.
+    Aggressive,
 }
 
 /// Настройки кисти.
