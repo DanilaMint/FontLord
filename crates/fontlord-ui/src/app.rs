@@ -1123,6 +1123,17 @@ impl Render for RootView {
                     });
                 }
             })
+            .on_mouse_down(gpui::MouseButton::Left, {
+                let entity: Entity<Self> = cx.entity();
+                move |event, _, cx| {
+                    crate::log_debug!(
+                        "нажатие ЛКМ в окне: ({:.0}, {:.0})",
+                        f32::from(event.position.x),
+                        f32::from(event.position.y)
+                    );
+                    let _ = &entity;
+                }
+            })
             .on_mouse_move({
                 let entity: Entity<Self> = cx.entity();
                 move |event, _, cx| {

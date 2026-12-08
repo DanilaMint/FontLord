@@ -206,13 +206,13 @@ impl PreviewCache {
         if self.params != Some(params) {
             return true;
         }
-        if points != self.points {
-            return true;
-        }
+        // Главное ограничение — интервал: пока прошло мало времени, фигура
+        // не пересобирается, даже если пришла новая точка.
         match self.built_at {
-            Some(built_at) => built_at.elapsed() >= min_interval,
-            None => true,
+            Some(built_at) if built_at.elapsed() < min_interval => return false,
+            _ => {}
         }
+        points != self.points
     }
 
     /// Запоминает собранную фигуру предпросмотра.

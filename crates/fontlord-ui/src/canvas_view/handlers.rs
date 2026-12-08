@@ -72,6 +72,15 @@ pub(super) fn handle_mouse_down(
 
     let screen = Point::new(f32::from(event.position.x), f32::from(event.position.y));
     let point = font_point(state, screen, window, cx);
+    crate::log_debug!(
+        "нажатие кнопки {:?} на холсте: экран=({:.0}, {:.0}) шрифт=({:.1}, {:.1}) инструмент={:?}",
+        event.button,
+        screen.x,
+        screen.y,
+        point.x,
+        point.y,
+        state.read(cx).tool.active
+    );
 
     match event.button {
         MouseButton::Middle => {
@@ -350,7 +359,7 @@ fn continue_with_tool(
             // Периодически пишем статистику ввода: она показывает, с какой
             // плотностью приходят точки мыши.
             let count = state.read(cx).brush_points.len();
-            if count % 25 == 0 {
+            if count % 5 == 0 {
                 let points = state.read(cx).brush_points.clone();
                 let step = super::tools_logic::input_step(&points);
                 crate::log_debug!("ввод кисти: точек={count} шаг={step:.3} ед. шрифта");
