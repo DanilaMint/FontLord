@@ -96,6 +96,12 @@ pub struct AppState {
     pub glyph_range_page: usize,
     /// Инструмент, над которым наведён курсор (для подсказки с названием).
     pub hovered_tool: Option<Tool>,
+    /// Счётчик изменений содержимого глифа.
+    ///
+    /// Увеличивается при любой правке контуров. По нему холст понимает, что
+    /// перестроенные пути устарели, и не пересчитывает их заново на каждом
+    /// кадре.
+    pub content_revision: u64,
     /// Изменилось ли содержимое глифа в текущем перетаскивании.
     ///
     /// Флаг нужен, чтобы не писать в историю лишний снимок, когда
@@ -154,6 +160,7 @@ impl AppState {
             glyph_range: None,
             glyph_range_page: 0,
             hovered_tool: None,
+            content_revision: 0,
             edit_changed: false,
         }
     }
@@ -202,6 +209,7 @@ impl AppState {
         if let Some(id) = glyph.add_element(kind, path, next_id) {
             self.selection.select_only(id);
         }
+        self.content_revision += 1;
         self.record_current_state();
     }
 
@@ -294,6 +302,7 @@ impl AppState {
         let glyph = self.project.glyph_mut_or_create(codepoint);
         selection::delete_elements(glyph, &ids);
         self.selection.clear();
+        self.content_revision += 1;
         self.record_current_state();
     }
 
@@ -326,6 +335,7 @@ impl AppState {
         let next_id = &mut self.next_element_id;
         let glyph = self.project.glyph_mut_or_create(codepoint);
         let inserted = selection::paste_elements(glyph, elements, Point::new(20.0, 20.0), next_id);
+        self.content_revision += 1;
         self.selection.clear();
         for id in inserted {
             self.selection.add(id);
@@ -381,6 +391,7 @@ impl AppState {
         let codepoint = self.current_glyph;
         let glyph = self.project.glyph_mut_or_create(codepoint);
         selection::move_elements(glyph, &ids, delta);
+        self.content_revision += 1;
         self.record_current_state();
     }
 
@@ -397,6 +408,7 @@ impl AppState {
         let codepoint = self.current_glyph;
         let glyph = self.project.glyph_mut_or_create(codepoint);
         selection::move_elements(glyph, &ids, delta);
+        self.content_revision += 1;
     }
 
     /// Применяет снимок состояния к текущему глифу.
@@ -405,6 +417,7 @@ impl AppState {
         let glyph = self.project.glyph_mut_or_create(codepoint);
         *glyph = snapshot;
         self.selection.clear();
+        self.content_revision += 1;
     }
 
     /// Показывает уведомление в интерфейсе.

@@ -4,11 +4,14 @@
 //! мыши и не должно попадать в историю правок.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
+
+use gpui::{Path as GpuiPath, Pixels};
 
 use fontlord_core::document::ElementId;
 use fontlord_core::geometry::{Path, Point};
 
-use super::tools_logic::TransformHandle;
+use super::tools_logic::{TransformHandle, ViewTransform};
 
 /// Исходное состояние выделенных элементов перед трансформацией.
 ///
@@ -82,6 +85,82 @@ pub enum CanvasAction {
     },
 }
 
+/// Ключ кэша тесселированных путей холста.
+///
+/// Кэш действителен, пока не изменились содержимое глифа (счётчик правок и
+/// открытый символ) и вид холста (зум, панорама, положение и размер).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PathCacheKey {
+    /// Счётчик изменений содержимого глифа.
+    pub content_revision: u64,
+    /// Открытый глиф.
+    pub glyph: char,
+    /// Текущий вид холста.
+    pub transform: ViewTransform,
+}
+
+/// Тесселированный путь элемента вместе с отпечатком его содержимого.
+#[derive(Clone, Debug)]
+struct CachedPath {
+    /// Отпечаток содержимого пути в единицах шрифта.
+    content_hash: u64,
+    /// Готовый путь в экранных координатах.
+    path: GpuiPath<Pixels>,
+}
+
+/// Кэш тесселированных экранных путей элементов глифа.
+///
+/// GPUI тесселирует контуры (превращает их в треугольники) при построении
+/// пути, поэтому готовые пути переиспользуются между кадрами: заново они
+/// строятся только при изменении содержимого глифа или вида холста.
+#[derive(Clone, Debug, Default)]
+pub struct PathCache {
+    /// Ключ, для которого собраны пути.
+    key: Option<PathCacheKey>,
+    /// Пути по идентификаторам элементов.
+    paths: HashMap<ElementId, CachedPath>,
+}
+
+impl PathCache {
+    /// Готовый экранный путь элемента.
+    ///
+    /// Путь берётся из кэша, если совпадают ключ и отпечаток содержимого
+    /// контура; иначе он строится заново и кладётся в кэш.
+    pub fn get_or_build(
+        &mut self,
+        key: PathCacheKey,
+        id: ElementId,
+        content_hash: u64,
+        build: impl FnOnce() -> Option<GpuiPath<Pixels>>,
+    ) -> Option<GpuiPath<Pixels>> {
+        if self.key != Some(key) {
+            self.key = Some(key);
+            self.paths.clear();
+        }
+        if let Some(cached) = self.paths.get(&id)
+            && cached.content_hash == content_hash
+        {
+            return Some(cached.path.clone());
+        }
+        let path = build()?;
+        self.paths.insert(
+            id,
+            CachedPath {
+                content_hash,
+                path: path.clone(),
+            },
+        );
+        Some(path)
+    }
+
+    /// Оставляет в кэше только перечисленные элементы.
+    ///
+    /// Нужен, чтобы кэш не разрастался при удалении элементов глифа.
+    pub fn retain_only(&mut self, ids: &std::collections::HashSet<ElementId>) {
+        self.paths.retain(|id, _| ids.contains(id));
+    }
+}
+
 /// Состояние взаимодействия с холстом.
 #[derive(Clone, Debug)]
 pub struct CanvasSession {
@@ -91,6 +170,8 @@ pub struct CanvasSession {
     pub bounds: Option<(Point, f32, f32)>,
     /// Последняя позиция мыши в экранных координатах окна.
     pub last_mouse: Option<Point>,
+    /// Кэш тесселированных экранных путей элементов глифа.
+    pub path_cache: PathCache,
 }
 
 impl CanvasSession {
@@ -100,6 +181,7 @@ impl CanvasSession {
             action: CanvasAction::Idle,
             bounds: None,
             last_mouse: None,
+            path_cache: PathCache::default(),
         }
     }
 }
@@ -132,4 +214,118 @@ pub fn set_last_mouse(point: Point) {
 /// Последняя позиция мыши в экранных координатах окна.
 pub fn last_mouse() -> Option<Point> {
     with_session(|session| session.last_mouse)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::collections::HashSet;
+
+    use gpui::px;
+
+    use super::*;
+    use crate::canvas_view::tools_logic::ViewTransform;
+
+    /// Ключ кэша для заданного вида.
+    fn key(zoom: f32, revision: u64) -> PathCacheKey {
+        PathCacheKey {
+            content_revision: revision,
+            glyph: 'A',
+            transform: ViewTransform::new(
+                zoom,
+                Point::new(0.0, 0.0),
+                Point::new(0.0, 0.0),
+                800.0,
+                600.0,
+            ),
+        }
+    }
+
+    /// Простой треугольник как путь GPUI.
+    fn triangle() -> GpuiPath<Pixels> {
+        let mut builder = gpui::PathBuilder::default();
+        builder.move_to(gpui::point(px(0.0), px(0.0)));
+        builder.line_to(gpui::point(px(10.0), px(0.0)));
+        builder.line_to(gpui::point(px(0.0), px(10.0)));
+        builder.close();
+        builder.build().expect("путь строится")
+    }
+
+    /// Повторный запрос с тем же ключом и содержимым не перестраивает путь.
+    #[test]
+    fn cache_hit_reuses_path() {
+        let mut cache = PathCache::default();
+        let id = ElementId(1);
+        let builds = Cell::new(0u32);
+        let build = || {
+            builds.set(builds.get() + 1);
+            Some(triangle())
+        };
+        assert!(cache.get_or_build(key(1.0, 0), id, 42, build).is_some());
+        assert!(cache.get_or_build(key(1.0, 0), id, 42, build).is_some());
+        assert_eq!(builds.get(), 1, "путь построен один раз");
+    }
+
+    /// Изменившееся содержимое контура перестраивает путь.
+    #[test]
+    fn changed_content_rebuilds_path() {
+        let mut cache = PathCache::default();
+        let id = ElementId(1);
+        let builds = Cell::new(0u32);
+        let build = || {
+            builds.set(builds.get() + 1);
+            Some(triangle())
+        };
+        assert!(cache.get_or_build(key(1.0, 0), id, 42, build).is_some());
+        assert!(cache.get_or_build(key(1.0, 0), id, 43, build).is_some());
+        assert_eq!(builds.get(), 2, "путь перестроен после правки контура");
+    }
+
+    /// Смена вида холста очищает кэш.
+    #[test]
+    fn changed_view_clears_cache() {
+        let mut cache = PathCache::default();
+        let id = ElementId(1);
+        let builds = Cell::new(0u32);
+        let build = || {
+            builds.set(builds.get() + 1);
+            Some(triangle())
+        };
+        assert!(cache.get_or_build(key(1.0, 0), id, 42, build).is_some());
+        assert!(cache.get_or_build(key(2.0, 0), id, 42, build).is_some());
+        assert_eq!(builds.get(), 2, "путь перестроен после смены зума");
+    }
+
+    /// Смена содержимого глифа (счётчик правок) очищает кэш.
+    #[test]
+    fn changed_revision_clears_cache() {
+        let mut cache = PathCache::default();
+        let id = ElementId(1);
+        let builds = Cell::new(0u32);
+        let build = || {
+            builds.set(builds.get() + 1);
+            Some(triangle())
+        };
+        assert!(cache.get_or_build(key(1.0, 0), id, 42, build).is_some());
+        assert!(cache.get_or_build(key(1.0, 1), id, 42, build).is_some());
+        assert_eq!(builds.get(), 2, "путь перестроен после правки глифа");
+    }
+
+    /// Кэш не растёт за пределы текущего глифа.
+    #[test]
+    fn retain_only_drops_removed_elements() {
+        let mut cache = PathCache::default();
+        let build = || Some(triangle());
+        let kept = ElementId(1);
+        let removed = ElementId(2);
+        assert!(cache.get_or_build(key(1.0, 0), kept, 1, build).is_some());
+        assert!(cache.get_or_build(key(1.0, 0), removed, 1, build).is_some());
+        let ids = HashSet::from([kept]);
+        cache.retain_only(&ids);
+        assert_eq!(
+            cache.paths.len(),
+            1,
+            "в кэше остался только текущий элемент"
+        );
+    }
 }

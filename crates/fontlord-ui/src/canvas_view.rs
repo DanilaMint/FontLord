@@ -10,6 +10,8 @@ mod painting;
 mod session;
 pub mod tools_logic;
 
+use std::collections::HashSet;
+
 use gpui::prelude::*;
 use gpui::{App, Bounds, Entity, IntoElement, MouseButton, Pixels, SharedString, Window, div};
 
@@ -182,13 +184,33 @@ fn build_snapshot(
 
     let mut elements = Vec::new();
     if let Some(glyph) = state.current_glyph() {
+        // Ключ кэша: содержимое глифа и вид холста.
+        let key = session::PathCacheKey {
+            content_revision: state.content_revision,
+            glyph: state.current_glyph,
+            transform,
+        };
+        let mut ids = HashSet::with_capacity(glyph.elements.len());
         for element in &glyph.elements {
+            ids.insert(element.id);
+            // Отпечаток контура: путь перестраивается только при его изменении.
+            let content_hash = tools_logic::path_content_hash(&element.path);
+            let screen_path = session::with_session(|session| {
+                session
+                    .path_cache
+                    .get_or_build(key, element.id, content_hash, || {
+                        painting::build_gpui_path(&element.path, &transform)
+                    })
+            });
             elements.push(ElementDraw {
                 id: element.id,
                 path: element.path.clone(),
                 selected: state.selection.contains(element.id),
+                screen_path,
             });
         }
+        // Кэш не должен расти за пределы текущего глифа.
+        session::with_session(|session| session.path_cache.retain_only(&ids));
     }
 
     let nodes = if state.tool.active == Tool::Bezier {

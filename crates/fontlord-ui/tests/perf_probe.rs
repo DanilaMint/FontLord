@@ -151,7 +151,7 @@ fn measure_canvas_cost(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn measure_snapshot_work(cx: &mut TestAppContext) {
+fn measure_snapshot_work(_cx: &mut TestAppContext) {
     let project = sample_project(1, 300);
     let glyph = project.glyphs.first().expect("глиф есть");
     let start = Instant::now();
@@ -174,7 +174,7 @@ fn measure_snapshot_work(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn measure_path_building(cx: &mut TestAppContext) {
+fn measure_path_building(_cx: &mut TestAppContext) {
     let project = sample_project(1, 300);
     let glyph = project.glyphs.first().expect("глиф есть");
     let start = Instant::now();

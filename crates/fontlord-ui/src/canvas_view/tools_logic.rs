@@ -35,7 +35,7 @@ pub const MAX_SCALE_FACTOR: f32 = 100.0;
 /// Преобразование между экраном (пиксели, Y вниз) и единицами шрифта (Y вверх).
 ///
 /// `pan` — точка единиц шрифта, попадающая в левый нижний угол холста.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ViewTransform {
     /// Масштаб: пикселей на единицу шрифта.
     pub zoom: f32,
@@ -95,6 +95,51 @@ impl ViewTransform {
         );
         Self { zoom, pan, ..*self }
     }
+}
+
+/// Отпечаток содержимого пути.
+///
+/// Нужен, чтобы тесселированный путь перестраивался только тогда, когда
+/// контур действительно изменился, а не при каждом кадре.
+pub fn path_content_hash(path: &Path) -> u64 {
+    /// Смещение и множитель хеша FNV-1a.
+    const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+    const PRIME: u64 = 0x0000_0100_0000_01b3;
+
+    fn feed(hash: &mut u64, value: f32) {
+        *hash ^= u64::from(value.to_bits());
+        *hash = hash.wrapping_mul(PRIME);
+    }
+
+    let mut hash = OFFSET;
+    for contour in &path.contours {
+        feed(&mut hash, contour.start.x);
+        feed(&mut hash, contour.start.y);
+        for segment in &contour.segments {
+            match segment {
+                Segment::Line(to) => {
+                    feed(&mut hash, to.x);
+                    feed(&mut hash, to.y);
+                }
+                Segment::Quad(control, to) => {
+                    feed(&mut hash, control.x);
+                    feed(&mut hash, control.y);
+                    feed(&mut hash, to.x);
+                    feed(&mut hash, to.y);
+                }
+                Segment::Cubic(control_a, control_b, to) => {
+                    feed(&mut hash, control_a.x);
+                    feed(&mut hash, control_a.y);
+                    feed(&mut hash, control_b.x);
+                    feed(&mut hash, control_b.y);
+                    feed(&mut hash, to.x);
+                    feed(&mut hash, to.y);
+                }
+            }
+        }
+        feed(&mut hash, if contour.closed { 1.0 } else { 0.0 });
+    }
+    hash
 }
 
 /// Замкнутый контур росчерка кисти по точкам ввода.

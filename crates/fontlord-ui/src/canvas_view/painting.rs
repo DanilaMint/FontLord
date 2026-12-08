@@ -58,6 +58,11 @@ pub struct ElementDraw {
     pub path: Path,
     /// Выделен ли элемент.
     pub selected: bool,
+    /// Готовый тесселированный путь в экранных координатах.
+    ///
+    /// Берётся из кэша холста, поэтому повторная отрисовка не требует
+    /// пересчёта треугольников.
+    pub screen_path: Option<gpui::Path<Pixels>>,
 }
 
 /// Данные одного кадра холста.
@@ -98,7 +103,11 @@ pub fn paint_snapshot(window: &mut Window, snapshot: &CanvasSnapshot) {
         } else {
             snapshot.theme.canvas_foreground
         };
-        paint_glyph_path(window, &element.path, &snapshot.transform, color);
+        match &element.screen_path {
+            // Готовый путь из кэша: тесселяция не пересчитывается.
+            Some(path) => window.paint_path(path.clone(), color),
+            None => paint_glyph_path(window, &element.path, &snapshot.transform, color),
+        }
     }
     if let Some(preview) = &snapshot.preview {
         paint_glyph_path(window, preview, &snapshot.transform, snapshot.theme.accent);
@@ -406,7 +415,10 @@ fn paint_guidelines(
 ///
 /// Заливка идёт по правилу nonzero: перекрывающиеся контуры объединяются, а не
 /// вычитаются друг из друга.
-fn build_gpui_path(path: &Path, transform: &ViewTransform) -> Option<gpui::Path<Pixels>> {
+pub(super) fn build_gpui_path(
+    path: &Path,
+    transform: &ViewTransform,
+) -> Option<gpui::Path<Pixels>> {
     let mut builder = crate::fill::path_builder();
     let mut has_contours = false;
     for contour in &path.contours {

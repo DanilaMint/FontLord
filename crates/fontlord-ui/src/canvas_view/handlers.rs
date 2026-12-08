@@ -477,6 +477,7 @@ fn apply_scale(
                 tools_logic::scale_path_about_axes(&mut element.path, anchor, factor_x, factor_y);
             }
         }
+        app_state.content_revision += 1;
     });
 }
 
@@ -497,6 +498,7 @@ fn apply_rotation(
         let glyph = app_state.project.glyph_mut_or_create(codepoint);
         let ids: Vec<ElementId> = original.paths.iter().map(|(id, _)| *id).collect();
         selection::rotate_elements(glyph, &ids, center, angle);
+        app_state.content_revision += 1;
     });
 }
 
@@ -606,6 +608,7 @@ fn move_node(
         if let Some(item) = glyph.elements.iter_mut().find(|item| item.id == element) {
             tools_logic::move_node(&mut item.path, contour, node, delta);
         }
+        app_state.content_revision += 1;
     });
 }
 
