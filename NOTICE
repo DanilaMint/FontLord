@@ -1,7 +1,7 @@
 FontLord
-Copyright (c) 2025 The FontLord Authors
+Copyright (c) 2026 DanilaMint
 
-This product includes software developed by the FontLord Authors.
+This product includes software developed by the FontLord authors.
 
 FontLord is an open-source font editor: a desktop application in which glyphs
 are drawn with the mouse, edited, and exported to TrueType, OpenType, WOFF,
@@ -13,15 +13,16 @@ available at:
 Licensing
 ---------
 
-FontLord itself is distributed under the FontLord License: Apache License 2.0
-with an explicit No-Sell restriction and additional provisions on rights to
-fonts. The full text is in the file `LICENSE` at the root of the repository.
+FontLord itself is distributed under the FontLord License: the Apache
+License 2.0 with an explicit No-Sell restriction and additional provisions
+on rights to fonts. The full text is in the file `LICENSE` at the root of the
+repository, and a short version is in `docs/license-notice.md`.
 
 Third-party components used by FontLord are distributed under their own
 licenses. The complete list with versions and licenses is in
 `THIRD_PARTY_LICENSES.md`; the full texts of the MIT and Apache License 2.0
-licenses are in the `licenses/` directory next to that file.
+licenses are in the `licenses` directory next to that file.
 
-The Apache License 2.0 with a No-Sell restriction applies to FontLord only
-and does not affect the licenses of the third-party components listed in
+The FontLord License applies to the FontLord project only and does not
+affect the licenses of the third-party components listed in
 `THIRD_PARTY_LICENSES.md`.

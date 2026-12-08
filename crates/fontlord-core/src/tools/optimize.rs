@@ -131,11 +131,11 @@ fn simplify_range(
     let last = points[end];
     let mut worst = 0.0;
     let mut index = start;
-    for candidate in start + 1..end {
-        let distance = points[candidate].distance_to_segment(first, last);
+    for (offset, candidate) in points.iter().enumerate().take(end).skip(start + 1) {
+        let distance = candidate.distance_to_segment(first, last);
         if distance > worst {
             worst = distance;
-            index = candidate;
+            index = offset;
         }
     }
     if worst <= tolerance {

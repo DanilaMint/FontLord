@@ -24,6 +24,12 @@ pub struct Theme {
     pub canvas_background: Hsla,
     /// Цвет нарисованных контуров на холсте.
     pub canvas_foreground: Hsla,
+    /// Фон элемента под курсором (наведение).
+    pub hover: Hsla,
+    /// Фон выбранного элемента (активная панель, выбранный пункт).
+    pub selected: Hsla,
+    /// Фон панелей дока.
+    pub panel_background: Hsla,
 }
 
 impl Theme {
@@ -47,6 +53,9 @@ impl Theme {
             accent: color(0x4c8bf5),
             canvas_background: color(0xf5f5f2),
             canvas_foreground: color(0x1a1a1a),
+            hover: color(0x38383e),
+            selected: color(0x2b3a52),
+            panel_background: color(0x212124),
         }
     }
 

@@ -47,6 +47,28 @@ FontLord и не влияют на условия использования п�
 | tempfile | 3.20.0 | MIT OR Apache-2.0 | Временные файлы в тестах |
 | criterion | 0.5.1 | Apache-2.0 OR MIT | Микробенчмарки (`cargo bench`) |
 
+## Assets / Графические ресурсы
+
+| Компонент | Версия | Лицензия | Роль в проекте |
+| --- | --- | --- | --- |
+| Lucide Icons | 1.89.0 | ISC (MIT для иконок, производных от Feather) | Пиктограммы инструментов в `assets/icons/` |
+
+### Lucide Icons
+
+Набор пиктограмм взят из проекта [Lucide Icons](https://github.com/lucide-icons/lucide)
+(версия 1.89.0). Основная лицензия набора — ISC (Copyright (c) 2026 Lucide
+Icons and Contributors). Иконки `circle`, `minus`, `monitor`, `moon`, `square`,
+`triangle` и `zoom-in` производны от проекта Feather и распространяются на
+условиях MIT (Copyright (c) 2013-present Cole Bemis).
+
+Использованные файлы: `assets/icons/brush.svg`, `eraser.svg`, `minus.svg`,
+`circle.svg`, `square.svg`, `triangle.svg`, `pen-tool.svg`, `zoom-in.svg`,
+`scan.svg`, `globe.svg`, `sun.svg`, `moon.svg`, `monitor.svg`, `layers.svg`,
+`mouse-pointer-2.svg`. Полные тексты лицензий набора сохранены рядом с
+иконками в `assets/icons/LICENSE-ISC.txt`. Файлы — обычные SVG размером
+24×24 с `viewBox="0 0 24 24"`, без внешних ссылок; окраска наследуется
+через `currentColor`.
+
 ## Notes on Individual Components / Примечания к отдельным компонентам
 
 ### fontations (write-fonts, read-fonts, font-types, skrifa)

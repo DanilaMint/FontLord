@@ -1,316 +1,198 @@
 FontLord License
-(Apache License 2.0 with No-Sell Restriction and Font Rights Provisions)
+(Apache License 2.0 base with No-Sell restriction and font rights provisions)
 
 Copyright (c) 2026 DanilaMint
 
-Русский текст является переводом и не заменяет оригинальные английские
-формулировки юридических терминов; при расхождении приоритет имеют
-английские цитаты из Apache License 2.0, приведённые в этом документе.
-
-================================================================================
-1. Scope (Область действия)
-================================================================================
-
-1.1. Настоящая лицензия ("Лицензия") регулирует использование исходного кода
-и бинарных сборок приложения FontLord — редактора шрифтов, в котором глифы
-рисуются мышью ("Программа"), а также любых производных работ, созданных на
-основе Программы ("Производные работы").
-
-1.2. Лицензия предоставляется безвозмездно: любой может бесплатно скачать,
-скопировать, распространять и изменять Программу и Производные работы.
-Плата за передачу экземпляров Программы не допускается (см. раздел 5).
-
-1.3. Требования разделов 5, 6 и 7 являются дополнительными по отношению к
-Apache License 2.0 и изменяют её пункты 4 и 7 в той мере, в какой это прямо
-указано. В остальной части применяются условия Apache License 2.0 в редакции,
-приведённой в файле `licenses/LICENSE-APACHE-2.0.txt`.
-
-1.4. Права на результаты интеллектуальной деятельности, создаваемые
-пользователем с помощью Программы (прежде всего — шрифты), регулируются
-разделами 6 и 7 и не ограничиваются запретом продажи, если иное прямо не
-указано в разделе 6.
-
-================================================================================
-2. Grant of Copyright License (Предоставление прав)
-================================================================================
-
-2.1. В части, не противоречащей разделу 5 (No Sell), владелец авторских
-прав ("Лицензиар") предоставляет Лицензиату безвозмездную, бессрочную,
-неисключительную, не подлежащую отзыву лицензию на воспроизведение,
-подготовку производных работ и распространение Программы и Производных
-работ при соблюдении условий настоящей Лицензии.
-
-2.2. В тексте Apache License 2.0 это соответствует пункту 2:
-
-    "Subject to the terms and conditions of this License, each Contributor
-    hereby grants to You a perpetual, worldwide, non-exclusive, no-charge,
-    royalty-free, irrevocable copyright license to reproduce, prepare
-    Derivative Works of, publicly display, publicly perform, sublicense, and
-    distribute the Work and such Derivative Works in Source or Object form."
-
-2.3. Термины "Contributor", "Work", "Derivative Works", "Source form",
-"Object form" используются в значениях, установленных Apache License 2.0.
-
-================================================================================
-3. Grant of Patent License (Предоставление патентных прав)
-================================================================================
-
-3.1. В части, не противоречащей разделу 5 (No Sell), каждый Contributor
-предоставляет Лицензиату безвозмездную, бессрочную, неисключительную,
-не подлежащую отзыву лицензию на патент, необходимый для использования
-вклада Contributor в Программу.
-
-3.2. В тексте Apache License 2.0 это соответствует пункту 3:
-
-    "Subject to the terms and conditions of this License, each Contributor
-    hereby grants to You a perpetual, worldwide, non-exclusive, no-charge,
-    royalty-free, irrevocable (except as stated in this section) patent
-    license to make, have made, use, offer to sell, sell, import, and
-    otherwise transfer the Work."
-
-================================================================================
-4. Redistribution (Распространение)
-================================================================================
-
-4.1. Лицензиат вправе воспроизводить и распространять Программу и
-Производные работы в исходном или в объектном виде при выполнении всех
-следующих условий:
-
-  (a) в копии каждой Производной работы должны быть воспроизведены
-      уведомление об авторских правах, уведомление об использовании
-      патентных прав и заявление об ограничении ответственности Лицензиара
-      (см. раздел 11);
-
-  (b) в копии каждой Производной работы должно быть воспроизведено
-      уведомление об авторских правах Лицензиара и текст настоящей
-      Лицензии либо указан путь к ним;
-
-  (c) все изменения, внесённые в исходный код Программы, должны быть
-      явно отмечены как изменения и датированы;
-
-  (d) удаление или изменение уведомления об авторских правах, уведомления
-      о патентных правах, заявления об ограничении ответственности или
-      указания на то, что Производные работы распространяются на условиях
-      Apache License 2.0, запрещено.
-
-4.2. Пункт 4 Apache License 2.0 действует с одной поправкой: подпункт (d)
-дополнен словами «а также нарушение запрета продажи, установленного разделом 5
-настоящей Лицензии». Полное содержание подпунктов (a)–(d) на английском:
-
-    "(a) You must give any other recipients of the Work or Derivative Works
-    a copy of this License; and
-    (b) You must cause any modified files to carry prominent notices stating
-    that You changed the files; and
-    (c) You must retain, in the Source form of any Derivative Works that You
-    distribute, all copyright, patent, trademark, and attribution notices
-    from the Source form of the Work; and
-    (d) If the Work includes a "NOTICE" text file as part of its
-    distribution, then any Derivative Works that You distribute must include
-    a readable copy of the attribution notices contained within such NOTICE
-    file."
-
-4.3. Ни один из пунктов 2 или 3 Apache License 2.0 не предоставляет права
-распространять Программу за плату или предоставлять Программу за плату;
-такое право исключено разделом 5.
-
-================================================================================
-5. No Sell (Запрет продажи)
-================================================================================
-
-5.1. Запрещена продажа и иная возмездная передача Программы.
-
-5.2. Запрещено продавать, сдавать в аренду, лицензировать за плату или иным
-образом получать возмездное вознаграждение за:
-  (a) саму Программу, включая её исходный код, бинарные сборки, установочные
-      пакеты, сборки для любых платформ, а также сборки, полученные
-      декомпиляцией или восстановлением из объектного вида;
-  (b) любую Производную работу, то есть модификацию, порт, обёртку, плагин,
-      дополнение или иное производное на основе Программы;
-  (c) любые услуги, предоставляемые на основе Программы, включая
-      консультирование по её настройке, установке, доработке, обучению,
-      сопровождению и обслуживанию, если оказание такой услуги обусловлено
-      использованием Программы или её Производных работ.
-
-5.3. Разрешены и не считаются нарушением настоящей Лицензии:
-  (a) безвозмездное распространение Программы и Производных работ в любом
-      виде, включая публикацию исходного кода, размещение бинарных сборок
-      и tarball/zip-архивов;
-  (b) безвозмездная модификация Программы и Производных работ;
-  (c) использование Программы и Производных работ в любых целях, включая
-      коммерческое использование, при условии, что не происходит продажа
-      самой Программы или Производных работ и не оказывается платная услуга,
-      прямо подпадающая под пункт 5.2 (c);
-  (d) продажа шрифтов и иных результатов интеллектуальной деятельности,
-      созданных с помощью Программы, в соответствии с разделом 6.
-
-5.4. Настоящий запрет является обязательным условием предоставления прав по
-настоящей Лицензии. В той мере, в какой какой-либо пункт Apache License 2.0
-можно истолковать как разрешение продажи, такое толкование не допускается:
-раздел 5 имеет приоритет.
-
-5.5. Формулировка «No Sell» (запрет продажи) в настоящем разделе является
-собственным дополнительным условием Лицензиара и не заменяет и не исключает
-каких-либо иных ограничений, установленных Apache License 2.0.
-
-================================================================================
-6. Rights to Fonts Created from Scratch (Права на шрифты, созданные с нуля)
-================================================================================
-
-6.1. «Шрифт, созданный с нуля», — это глиф, контур, метрики, таблицы,
-начертание или иной элемент шрифта, созданный автором (создателем) шрифта
-самостоятельно, без копирования, декомпиляции, конвертации, извлечения или
-иного использования охраняемых элементов любого существующего шрифта.
-
-6.2. Все права на шрифты, созданные с нуля, включая исключительное право
-собственности, авторские права, права на программный код, исходные данные,
-метрики и оформление, принадлежат их автору (создателю) в полном объёме.
-FontLord не претендует на какие-либо права на такие шрифты.
-
-6.3. Использование Программы не создаёт для Лицензиара, Лицензиаров или
-Contributors каких-либо прав на результаты интеллектуальной деятельности,
-полученные пользователем с её помощью, кроме случаев, прямо указанных в
-разделах 2, 3 и 5.
-
-6.4. Продажа шрифтов, созданных с нуля, их распространение и любое иное
-использование регулируются исключительно условиями, выбранными их автором,
-и настоящей Лицензией не ограничиваются.
-
-================================================================================
-7. Rights to Decompiled and Modified Fonts (Права на декомпилированные шрифты)
-================================================================================
-
-7.1. «Декомпилированный шрифт» — это шрифт, полученный в результате
-декомпиляции, разбора, конвертации, извлечения, трассировки или иного
-воспроизведения структуры и очертаний существующего шрифта (в том числе
-при использовании функций декомпиляции Программы).
-
-7.2. Права на декомпилированные шрифты, а также на любые модификации
-существующих шрифтов определяются исключительно лицензией (и условиями
-использования) оригинального шрифта. Настоящая Лицензия не предоставляет,
-не расширяет и не ограничивает такие права.
-
-7.3. Декомпиляция или модификация шрифта не делает результат свободным от
-прав правообладателя оригинала. Лицензиат обязан самостоятельно убедиться,
-что имеет право на декомпиляцию, конвертацию и распространение
-соответствующего шрифта.
-
-7.4. Если оригинальный шрифт распространяется на условиях, запрещающих
-декомпиляцию или модификацию, использование Программы для этих целей
-нарушает условия лицензии оригинала. Ответственность за соблюдение условий
-оригинальной лицензии лежит исключительно на Лицензиате.
-
-7.5. Настоящий раздел не является подтверждением легальности декомпиляции в
-какой-либо конкретной юрисдикции и не заменяет консультацию с юристом.
-
-================================================================================
-8. Trademarks (Товарные знаки)
-================================================================================
-
-8.1. Настоящая Лицензия не предоставляет права использовать наименование
-«FontLord», товарные знаки, знаки обслуживания или логотипы Лицензиара,
-кроме использования, необходимого для добросовестного указания
-происхождения Программы и её Производных работ. Раздел 6 Apache License 2.0
-применяется с этой оговоркой.
-
-================================================================================
-9. Disclaimer of Warranty (Отказ от гарантий)
-================================================================================
-
-9.1. В той мере, в какой это допускается применимым законодательством,
-Программа и Производные работы предоставляются «КАК ЕСТЬ» (AS IS), БЕЗ
-КАКИХ-ЛИБО ГАРАНТИЙ, явных или подразумеваемых, включая гарантии
-товарной пригодности, пригодности для определённой цели, отсутствия
-нарушений прав и ненарушимости прав третьих лиц.
-
-9.2. В тексте Apache License 2.0 это соответствует пункту 7:
-
-    "Unless required by applicable law or agreed to in writing, Licensor
-    provides the Work (and each Contributor provides its Contributions) on an
-    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either
-    express or implied, including, without limitation, any warranties or
-    conditions of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
-    PARTICULAR PURPOSE."
-
-9.3. Раздел 8 Apache License 2.0 (ограничение ответственности) применяется
-в полном объёме. Никакая ситуация, включая в том числе нарушение
-запрета продажи по разделу 5, не предоставляет оснований для взыскания
-косвенных, специальных, штрафных или последующих убытков либо неустойки.
-
-================================================================================
-10. Applicable Law (Применимое право)
-================================================================================
-
-10.1. Настоящая Лицензия регулируется правом юрисдикции, указанной
-Лицензиаром при публикации условий, либо, если юрисдикция не указана, правом
-юрисдикции, в которой находится место жительства Лицензиара на дату
-заключения настоящей Лицензии. Если обязательные нормы применимого права
-предусматривают иные последствия, чем настоящая Лицензия, применяются
-обязательные нормы применимого права.
-
-10.2. Настоящий раздел не изменяет и не ограничивает применение разделов 9 и
-10 Apache License 2.0 (применяемое право и разрешение споров), в части,
-не противоречащей настоящему разделу.
-
-================================================================================
-11. Application Procedure (Порядок применения)
-================================================================================
-
-11.1. При распространении Программы или Производных работ Лицензиат обязан
-сохранить в неизменном виде и передать получателям:
-  (a) уведомление об авторских правах, указанное в файле `NOTICE`
-      репозитория, либо воспроизвести его содержание в сопроводительном
-      материале распространения;
-  (b) текст настоящей Лицензии;
-  (c) ссылку на файл `THIRD_PARTY_LICENSES.md` и перечень сторонних
-      компонентов с указанием их лицензий.
-
-11.2. Для Производных работ Лицензиат обязан дополнительно указать, какие
-изменения внесены в исходный код Программы, и не должен удалять уведомления
-об авторских правах из исходных файлов, за исключением случая, прямо
-предусмотренного подпунктом 4.1 (d).
-
-11.3. Файл `NOTICE` и настоящая Лицензия распространяются на все копии и
-Производные работы, включая сборки, публикуемые в двоичном виде.
-
-================================================================================
-12. Changes to These Terms (Изменение условий)
-================================================================================
-
-12.1. Лицензиар вправе в любой момент выпустить новую редакцию настоящей
-Лицензии. Новая редакция вступает в силу с даты её публикации в том же
-репозитории или на том же ресурсе, где опубликована настоящая редакция.
-
-12.2. Для каждой копии Программы, распространяемой после публикации новой
-редакции, применяется новая редакция, если в сопроводительном материале
-не указано иное. Никакая новая редакция не отменяет задним числом права,
-предоставленные получателям по ранее действовавшей редакции, в отношении
-уже полученных копий.
-
-12.3. Раздел 5 (No Sell), раздел 6 (права на шрифты, созданные с нуля) и
-раздел 7 (права на декомпилированные шрифты) не могут быть изменены в
-сторону уменьшения прав получателей без отдельного письменного согласия
-со стороны каждого затронутого правообладателя.
-
-================================================================================
-13. Disclaimer of Legal Advice (Дисклеймер)
-================================================================================
-
-13.1. Настоящий документ подготовлен для проекта FontLord и не является
-юридической консультацией, юридическим заключением или гарантией
-исполнимости каких-либо положений применимого права.
-
-13.2. Перед использованием Программы в коммерческой деятельности, перед
-распространением шрифтов, полученных декомпиляцией, и перед заключением
-договоров на основе настоящей Лицензии рекомендуется получить
-консультацию профильного юриста.
-
-================================================================================
-
-Дополнительные материалы:
-
-- `NOTICE` — атрибуция и уведомления об авторских правах.
-- `THIRD_PARTY_LICENSES.md` — перечень сторонних компонентов и их лицензий.
-- `docs/license-notice.md` — краткая версия условий для показа в приложении
-  (меню Help → License).
-- `licenses/LICENSE-APACHE-2.0.txt`, `licenses/LICENSE-MIT.txt` — полные
-  тексты лицензий, на которые ссылается настоящий документ.
+This License governs the source code and binary builds of FontLord, the
+open-source font editor in which glyphs are drawn with the mouse (the
+"Program"), and any derivative works based on the Program ("Derivative
+Works").
+
+The Program is free software. Everyone may download, copy, modify and
+redistribute it and its Derivative Works free of charge, subject to the
+terms below. Terms 2 (No Sell), 3 (Fonts Created from Scratch) and 4
+(Decompiled and Modified Fonts) are additional conditions of this License
+and modify the Apache License 2.0 where they conflict with it; in all
+other respects the Apache License 2.0 applies as published in
+`licenses/LICENSE-APACHE-2.0.txt`. The MIT License, as published in
+`licenses/LICENSE-MIT.txt`, applies to third-party components distributed
+under it.
+
+1. Grant of Copyright License
+
+Subject to the terms and conditions of this License, the Licensor
+hereby grants to You a perpetual, worldwide, non-exclusive, no-charge,
+royalty-free, irrevocable copyright license to reproduce, prepare Derivative
+Works of, publicly display, publicly perform, sublicense, and distribute the
+Program and such Derivative Works in Source or Object form, except that the
+rights to sell are excluded as stated in Section 2.
+
+Each Contributor grants to You a perpetual, worldwide, non-exclusive,
+no-charge, royalty-free, irrevocable (except as stated in this Section)
+patent license to make, have made, use, offer to sell, sell, import, and
+otherwise transfer the Program, except that the rights to sell are excluded
+as stated in Section 2.
+
+Terms "Contributor", "Work", "Derivative Works", "Source form" and "Object
+form" have the meanings established by the Apache License 2.0.
+
+2. No Sell
+
+2.1 Selling or otherwise transferring the Program for a fee is prohibited.
+This includes the Program's source code, binary builds, installer packages,
+builds for any platform, and builds obtained by decompiling or restoring an
+Object form build.
+
+2.2 Selling, renting, paid licensing or otherwise charging for any
+Derivative Work, including a modification, port, wrapper, plugin, extension
+or other derivative based on the Program, is prohibited.
+
+2.3 Charging for any service provided on the basis of the Program is
+prohibited, including consulting, configuration, installation, customization,
+training, maintenance and support, whenever the service depends on the use
+of the Program or of its Derivative Works.
+
+2.4 The following are permitted and are not a violation of this License:
+free redistribution of the Program and its Derivative Works in any form,
+including publishing the source code and binary or archive releases; free
+modification of the Program and its Derivative Works; use of the Program and
+its Derivative Works for any purpose, including commercial use, provided
+that neither the Program nor a Derivative Work is sold and no service
+falling under Section 2.3 is charged for; and selling fonts and other works
+created with the Program in accordance with Section 3.
+
+2.5 The No Sell restriction is an essential condition of the grant in
+Section 1. To the extent that any provision of the Apache License 2.0 could
+be read as permitting a sale, such a reading is excluded: this Section
+takes precedence. The No Sell restriction is the Licensor's own additional
+condition and does not replace or exclude any other restriction of the
+Apache License 2.0.
+
+3. Rights to Fonts Created from Scratch
+
+3.1 A "font created from scratch" is a glyph, outline, metric, table,
+letterform or other font element created independently by the author of the
+font, without copying, decompiling, converting, extracting or otherwise
+using protected elements of any existing font.
+
+3.2 All rights in fonts created from scratch, including exclusive
+ownership, copyright, rights in the program code, source data, metrics and
+design, belong entirely to their author. FontLord claims no rights in such
+fonts.
+
+3.3 Use of the Program creates no rights for the Licensor, the Licensors or
+the Contributors in the results obtained by the user through it, except as
+stated in Sections 1 and 2.
+
+3.4 Sale, distribution and any other use of fonts created from scratch are
+governed solely by the terms chosen by their author and are not restricted
+by this License.
+
+4. Rights to Decompiled and Modified Fonts
+
+4.1 A "decompiled font" is a font obtained by decompiling, parsing,
+converting, extracting, tracing or otherwise reproducing the structure and
+outlines of an existing font, including with the help of the Program's
+decompiling features.
+
+4.2 Rights in decompiled fonts and in any modifications of existing fonts
+are determined solely by the license and terms of use of the original font.
+This License grants, extends and restricts no such rights.
+
+4.3 Decompiling or modifying a font does not make the result free of the
+rights of the original copyright holder. The licensee is responsible for
+making sure that decompiling, converting and distributing a given font is
+permitted by the original font's license.
+
+4.4 This Section is not a statement that decompiling is lawful in any
+particular jurisdiction and does not replace advice from a qualified
+lawyer.
+
+5. Redistribution Requirements
+
+5.1 When redistributing the Program or Derivative Works, in Source or
+Object form, you must:
+
+  (a) reproduce the copyright notice, the patent notice and the
+      disclaimer of warranty of the Licensor in every copy;
+
+  (b) reproduce the copyright notice of the Licensor and the text of this
+      License, or a pointer to them, in every copy;
+
+  (c) cause any modified files to carry prominent notices stating that you
+      changed the files;
+
+  (d) retain, in the Source form of any Derivative Works you distribute,
+      all copyright, patent, trademark and attribution notices from the
+      Source form of the Program; and
+
+  (e) include the NOTICE file of the repository, or reproduce its contents
+      in the accompanying distribution material.
+
+5.2 You must not remove or alter any copyright notice, patent notice,
+disclaimer of warranty, or the statement that the work is distributed
+under this License, nor violate the prohibition on selling stated in
+Section 2.
+
+5.3 This License and the NOTICE apply to all copies and Derivative Works,
+including binary builds.
+
+6. Third-Party Components
+
+6.1 The Program uses third-party components under their own licenses. Their
+complete list, with versions and licenses, is in `THIRD_PARTY_LICENSES.md`,
+and the full license texts are in the `licenses` directory next to that file.
+
+6.2 The terms of this License apply to the FontLord project only and do not
+affect the terms of use of the third-party components listed in
+`THIRD_PARTY_LICENSES.md`.
+
+7. Trademarks
+
+This License does not grant the right to use the name "FontLord", the
+Licensor's trademarks, service marks or logos, except as required for good
+faith attribution of the origin of the Program and its Derivative Works.
+
+8. Disclaimer of Warranty and Limitation of Liability
+
+8.1 To the extent permitted by applicable law, the Program and its
+Derivative Works are provided "AS IS", WITHOUT WARRANTIES OF ANY KIND,
+express or implied, including warranties of title, non-infringement,
+merchantability or fitness for a particular purpose.
+
+8.2 To the extent permitted by applicable law, the liability of the
+Licensor, the Licensors and the Contributors for any damage, including
+indirect, special, incidental or consequential damages, is limited to the
+maximum amount that may be required by applicable law, and shall not
+exceed the amount paid by You for the Program.
+
+8.3 Nothing in this License, including a violation of Section 2, gives
+rise to a claim for indirect, special, incidental or consequential damages.
+
+9. Applicable Law
+
+9.1 This License is governed by the law of the jurisdiction in which the
+Licensor resides at the time the License is granted, unless the Licensor
+specifies a jurisdiction in the accompanying materials. Mandatory
+provisions of applicable law take precedence over this License.
+
+9.2 The Licensor may publish a new edition of this License. Each copy
+distributed after the new edition is published is governed by the new
+edition, unless the accompanying materials say otherwise. No new edition
+retroactively revokes rights already granted under a previous edition.
+
+9.3 Section 2, Section 3 and Section 4 may not be changed in a way that
+reduces the rights of recipients without the written consent of the
+respective right holders.
+
+10. Related Files
+
+- `NOTICE` — attribution and copyright notices.
+- `THIRD_PARTY_LICENSES.md` — list of third-party components and licenses.
+- `docs/license-notice.md` — short version of these terms shown in the
+  application (Help menu → License).
+- `licenses/LICENSE-APACHE-2.0.txt`, `licenses/LICENSE-MIT.txt` — full
+  texts of the licenses referenced by this document.
+
+This document was prepared for the FontLord project and is not legal
+advice.

@@ -128,8 +128,9 @@ default-features = false
 version = "0.2.0"
 default-features = false
 
-[dev-dependencies.criterion]
-version = "0.5.1"
+# Зависимости для разработки исходного крейта убраны: в FontLord крейт
+# собирается только как библиотека (патч crates.io).
 
-[dev-dependencies.pretty_env_logger]
-version = "0.5.0"
+# Крейт собирается как патч crates.io: свой workspace, чтобы cargo
+# не считал его частью рабочего пространства FontLord.
+[workspace]

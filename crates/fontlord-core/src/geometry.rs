@@ -750,11 +750,15 @@ mod tests {
 
     #[test]
     fn scale_about_multiplies_distances_from_center() {
-        let mut path = mixed_path();
+        let mut path = Path::new();
+        let mut contour = Contour::new(Point::new(0.0, 0.0));
+        contour.segments.push(Segment::Line(Point::new(10.0, 0.0)));
+        contour.segments.push(Segment::Line(Point::new(10.0, 10.0)));
+        path.contours.push(contour);
         path.scale_about(Point::new(0.0, 0.0), 2.0);
         let bounds = path.bounds().expect("границы вычисляются");
-        assert!((bounds.max.x - 30.0).abs() < 1e-4);
-        assert!((bounds.max.y - 24.0).abs() < 1e-4);
+        assert!((bounds.max.x - 20.0).abs() < 1e-4);
+        assert!((bounds.max.y - 20.0).abs() < 1e-4);
     }
 
     #[test]
