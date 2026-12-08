@@ -71,22 +71,40 @@ impl Default for AppSettings {
 impl AppSettings {
     /// Каталог с настройками приложения.
     ///
-    /// Используется `$XDG_CONFIG_HOME`, если переменная задана, иначе
-    /// `~/.config`. Если домашний каталог недоступен, настройки не сохраняются,
-    /// но приложение продолжает работать.
+    /// Выбирается первый доступный для записи каталог из списка:
+    /// `$XDG_CONFIG_HOME/fontlord`, `~/.config/fontlord`,
+    /// `~/.local/share/fontlord`, а при их недоступности — временный каталог.
+    /// Каталог создаётся сразу: иначе нельзя проверить, что в него можно
+    /// записывать.
     pub fn config_dir() -> Option<PathBuf> {
-        if let Some(dir) = std::env::var_os("XDG_CONFIG_HOME") {
-            let dir = PathBuf::from(dir);
-            if !dir.as_os_str().is_empty() {
-                return Some(dir.join(CONFIG_DIR_NAME));
+        for candidate in Self::config_dir_candidates() {
+            if std::fs::create_dir_all(&candidate).is_ok() {
+                return Some(candidate);
             }
         }
-        let home = std::env::var_os("HOME")?;
-        let home = PathBuf::from(home);
-        if home.as_os_str().is_empty() {
-            return None;
+        None
+    }
+
+    /// Возможные каталоги настроек в порядке предпочтения.
+    fn config_dir_candidates() -> Vec<PathBuf> {
+        let mut candidates = Vec::new();
+        if let Some(dir) = std::env::var_os("XDG_CONFIG_HOME") {
+            if !dir.is_empty() {
+                candidates.push(PathBuf::from(dir).join(CONFIG_DIR_NAME));
+            }
         }
-        Some(home.join(".config").join(CONFIG_DIR_NAME))
+        if let Some(home) = std::env::var_os("HOME") {
+            if !home.is_empty() {
+                let home = PathBuf::from(home);
+                candidates.push(home.join(".config").join(CONFIG_DIR_NAME));
+                candidates.push(home.join(".local").join("share").join(CONFIG_DIR_NAME));
+            }
+        }
+        // Последний вариант — временный каталог: настройки не переживут
+        // перезагрузку, но приложение продолжит работать.
+        let user = std::env::var("USER").unwrap_or_else(|_| "user".to_string());
+        candidates.push(std::env::temp_dir().join(format!("{CONFIG_DIR_NAME}-{user}")));
+        candidates
     }
 
     /// Путь к файлу настроек.
@@ -176,6 +194,19 @@ mod tests {
         let loaded = load_from(&path).expect("настройки читаются");
         assert_eq!(loaded, settings);
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn config_dir_is_writable() {
+        let dir = AppSettings::config_dir().expect("каталог настроек доступен");
+        assert!(
+            dir.is_dir(),
+            "каталог {} должен существовать",
+            dir.display()
+        );
+        let probe = dir.join(".probe");
+        std::fs::write(&probe, "probe").expect("каталог доступен для записи");
+        let _ = std::fs::remove_file(&probe);
     }
 
     #[test]
