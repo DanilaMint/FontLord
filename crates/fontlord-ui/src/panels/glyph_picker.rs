@@ -3,9 +3,11 @@
 //! Список блоков Unicode — статическая таблица: полный перечень блоков не
 //! помещается в панель, поэтому здесь только набор распространённых диапазонов.
 
+use std::cell::RefCell;
+
 use fontlord_core::document::Language;
 use gpui::{
-    App, Entity, InteractiveElement, IntoElement, ParentElement, SharedString,
+    App, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, Window, div, px,
 };
 
@@ -72,6 +74,9 @@ pub const UNICODE_BLOCKS: &[UnicodeBlock] = &[
     UnicodeBlock { name: "Arabic Presentation Forms-A", key: "arabic-presentation-forms-a", start: 0xFB50, end: 0xFDFF },
     UnicodeBlock { name: "Hebrew Presentation Forms", key: "hebrew-presentation-forms", start: 0xFB1D, end: 0xFB4F },
     UnicodeBlock { name: "Emoji", key: "emoji", start: 0x1F300, end: 0x1F5FF },
+    UnicodeBlock { name: "Private Use Area", key: "pua", start: 0xE000, end: 0xF8FF },
+    UnicodeBlock { name: "Supplementary Private Use Area-A", key: "supplementary-pua-a", start: 0xF0000, end: 0xFFFFD },
+    UnicodeBlock { name: "Supplementary Private Use Area-B", key: "supplementary-pua-b", start: 0x100000, end: 0x10FFFD },
 ];
 
 /// Число символов блока, показываемых в сетке выбора.
@@ -93,6 +98,102 @@ fn block_symbols(block: &UnicodeBlock) -> Vec<char> {
         }
     }
     result
+}
+
+/// Поля выбора диапазона кодов Unicode.
+#[derive(Default)]
+struct RangeInput {
+    /// Текст поля «от».
+    from: String,
+    /// Текст поля «до».
+    to: String,
+    /// Фокус поля «от».
+    from_focus: Option<FocusHandle>,
+    /// Фокус поля «до».
+    to_focus: Option<FocusHandle>,
+}
+
+thread_local! {
+    /// Поля диапазона: сам диапазон и страница хранятся в `AppState`, а текст
+    /// полей и их фокус — здесь, так как в состоянии для них нет отдельных полей.
+    static RANGE_INPUT: RefCell<RangeInput> = RefCell::new(RangeInput::default());
+}
+
+/// Текст поля «от».
+fn range_from() -> String {
+    RANGE_INPUT.with(|input| input.borrow().from.clone())
+}
+
+/// Текст поля «до».
+fn range_to() -> String {
+    RANGE_INPUT.with(|input| input.borrow().to.clone())
+}
+
+/// Записывает текст полей диапазона.
+fn set_range_text(from: &str, to: &str) {
+    RANGE_INPUT.with(|input| {
+        let mut input = input.borrow_mut();
+        input.from = from.to_string();
+        input.to = to.to_string();
+    });
+}
+
+/// Применяет введённый диапазон кодов к состоянию.
+///
+/// Если коды введены неверно или «от» больше «до», диапазон сбрасывается.
+fn apply_range(state: &mut AppState) {
+    let (from, to) = (range_from(), range_to());
+    let from_code = parse_code(&from);
+    let to_code = parse_code(&to);
+    match (from_code, to_code) {
+        (Some(from), Some(to)) if from <= to => {
+            state.glyph_range = Some((from, to));
+            state.glyph_range_page = 0;
+        }
+        _ => {
+            state.glyph_range = None;
+        }
+    }
+}
+
+/// Символы страницы диапазона кодов Unicode.
+///
+/// Коды, не представимые в `char` (диапазон суррогатов), пропускаются.
+fn range_symbols(range: (u32, u32), page: usize) -> Vec<char> {
+    let mut result = Vec::new();
+    let mut skipped = 0usize;
+    for code in range.0..=range.1 {
+        let Some(character) = char::from_u32(code) else {
+            continue;
+        };
+        if character.is_control() {
+            continue;
+        }
+        if skipped < page * BLOCK_PAGE {
+            skipped += 1;
+            continue;
+        }
+        result.push(character);
+        if result.len() >= BLOCK_PAGE {
+            break;
+        }
+    }
+    result
+}
+
+/// Число страниц диапазона кодов Unicode.
+fn range_pages(range: (u32, u32)) -> usize {
+    let mut count = 0usize;
+    for code in range.0..=range.1 {
+        let Some(character) = char::from_u32(code) else {
+            continue;
+        };
+        if character.is_control() {
+            continue;
+        }
+        count += 1;
+    }
+    count.div_ceil(BLOCK_PAGE).max(1)
 }
 
 /// Локализованное название блока Unicode.
@@ -224,7 +325,170 @@ pub fn render(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> im
             theme,
         ))
         .child(block_list(state, block_index, blocks_open, language, theme))
-        .child(symbol_grid(state, block_index, theme))
+        .child(range_section(state, theme, window, cx))
+        .child(symbol_grid(state, block_index, theme, cx))
+}
+
+/// Раздел выбора диапазона кодов Unicode: поля «от» и «до», пресет всего
+/// диапазона и постраничный показ символов.
+fn range_section(
+    state: &Entity<AppState>,
+    theme: Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> impl IntoElement {
+    let language = state.read(cx).language;
+    let from_text = range_from();
+    let to_text = range_to();
+    let (from_focus, to_focus) = RANGE_INPUT.with(|input| {
+        let mut input = input.borrow_mut();
+        let from_focus = input
+            .from_focus
+            .get_or_insert_with(|| cx.focus_handle())
+            .clone();
+        let to_focus = input.to_focus.get_or_insert_with(|| cx.focus_handle()).clone();
+        (from_focus, to_focus)
+    });
+
+    div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .w_full()
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .gap_1()
+                .w_full()
+                .child(text_field(
+                    state,
+                    FieldSpec {
+                        selector: "glyph-range-from",
+                        value: from_text,
+                        placeholder: t(language, "panel-glyph-range-from"),
+                        focus: from_focus,
+                        getter: Box::new(|_state: &AppState| range_from()),
+                        setter: Box::new(|state: &mut AppState, value: String| {
+                            RANGE_INPUT.with(|input| input.borrow_mut().from = value);
+                            apply_range(state);
+                        }) as FieldSetter,
+                    },
+                    theme,
+                    window,
+                    cx,
+                ))
+                .child(text_field(
+                    state,
+                    FieldSpec {
+                        selector: "glyph-range-to",
+                        value: to_text,
+                        placeholder: t(language, "panel-glyph-range-to"),
+                        focus: to_focus,
+                        getter: Box::new(|_state: &AppState| range_to()),
+                        setter: Box::new(|state: &mut AppState, value: String| {
+                            RANGE_INPUT.with(|input| input.borrow_mut().to = value);
+                            apply_range(state);
+                        }) as FieldSetter,
+                    },
+                    theme,
+                    window,
+                    cx,
+                )),
+        )
+        .child(range_actions(state, language, theme, cx))
+}
+
+/// Кнопки пресета «весь диапазон» и постраничного перехода.
+fn range_actions(
+    state: &Entity<AppState>,
+    language: Language,
+    theme: Theme,
+    cx: &mut App,
+) -> impl IntoElement {
+    let (range, page) = {
+        let snapshot = state.read(cx);
+        (snapshot.glyph_range, snapshot.glyph_range_page)
+    };
+    let pages = range.map(range_pages).unwrap_or(1);
+    let page = page.min(pages.saturating_sub(1));
+
+    div()
+        .flex()
+        .flex_row()
+        .gap_1()
+        .w_full()
+        .child(range_button(
+            state,
+            "glyph-range-all",
+            t(language, "panel-glyph-range-all"),
+            theme,
+            Box::new(|state: &mut AppState| {
+                set_range_text("0000", "10FFFF");
+                state.glyph_range = Some((0x0000, 0x10FFFF));
+                state.glyph_range_page = 0;
+            }),
+        ))
+        .child(range_button(
+            state,
+            "glyph-range-prev",
+            "◀".to_string(),
+            theme,
+            Box::new(|state: &mut AppState| {
+                state.glyph_range_page = state.glyph_range_page.saturating_sub(1);
+            }),
+        ))
+        .child(
+            div()
+                .flex()
+                .flex_1()
+                .justify_center()
+                .text_sm()
+                .text_color(theme.text_muted)
+                .child(format!("{} / {}", page + 1, pages)),
+        )
+        .child(range_button(
+            state,
+            "glyph-range-next",
+            "▶".to_string(),
+            theme,
+            Box::new(|state: &mut AppState| {
+                let pages = state.glyph_range.map(range_pages).unwrap_or(1);
+                state.glyph_range_page = state
+                    .glyph_range_page
+                    .saturating_add(1)
+                    .min(pages.saturating_sub(1));
+            }),
+        ))
+}
+
+/// Кнопка раздела диапазона.
+fn range_button(
+    state: &Entity<AppState>,
+    selector: &'static str,
+    label: String,
+    theme: Theme,
+    action: Box<dyn Fn(&mut AppState)>,
+) -> impl IntoElement {
+    let state = state.clone();
+    div()
+        .id(SharedString::from(selector))
+        .debug_selector(move || selector.to_string())
+        .px_2()
+        .py_1()
+        .rounded_sm()
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.elevated)
+        .text_sm()
+        .text_color(theme.text)
+        .cursor_pointer()
+        .overflow_hidden()
+        .on_click(move |_, window, cx| {
+            state.update(cx, |state, _| action(state));
+            window.refresh();
+        })
+        .child(label)
 }
 
 /// Результаты поиска: найденные символы.
@@ -252,6 +516,7 @@ fn symbol_chip(state: &Entity<AppState>, symbol: char, theme: Theme) -> impl Int
         .flex()
         .items_center()
         .justify_center()
+        .overflow_hidden()
         .rounded_sm()
         .border_1()
         .border_color(theme.border)
@@ -295,11 +560,12 @@ fn block_selector(
         .text_sm()
         .text_color(theme.text)
         .cursor_pointer()
+        .overflow_hidden()
         .on_click(move |_, window, cx| {
             state.update(cx, |state, _| state.glyph_blocks_open = !blocks_open);
             window.refresh();
         })
-        .child(name)
+        .child(div().truncate().child(name))
         .child(if blocks_open { "▲" } else { "▼" })
 }
 
@@ -338,10 +604,14 @@ fn block_list(
                 .text_sm()
                 .text_color(if selected { theme.accent } else { theme.text })
                 .cursor_pointer()
+                .overflow_hidden()
                 .on_click(move |_, window, cx| {
                     state.update(cx, |state, _| {
                         state.glyph_block = index;
                         state.glyph_blocks_open = false;
+                        // Выбор блока отменяет выбор диапазона кодов.
+                        state.glyph_range = None;
+                        state.glyph_range_page = 0;
                     });
                     window.refresh();
                 })
@@ -351,13 +621,34 @@ fn block_list(
     list
 }
 
-/// Сетка символов выбранного блока.
-fn symbol_grid(state: &Entity<AppState>, block_index: usize, theme: Theme) -> impl IntoElement {
-    let Some(block) = UNICODE_BLOCKS.get(block_index) else {
-        return div();
+/// Сетка символов: либо страница выбранного диапазона кодов, либо символы блока.
+fn symbol_grid(
+    state: &Entity<AppState>,
+    block_index: usize,
+    theme: Theme,
+    cx: &mut App,
+) -> impl IntoElement {
+    let (range, page) = {
+        let snapshot = state.read(cx);
+        (snapshot.glyph_range, snapshot.glyph_range_page)
     };
-    let mut grid = div().flex().flex_row().flex_wrap().gap_1();
-    for symbol in block_symbols(block) {
+    let symbols = match range {
+        Some(range) => range_symbols(range, page),
+        None => UNICODE_BLOCKS
+            .get(block_index)
+            .map(block_symbols)
+            .unwrap_or_default(),
+    };
+    let mut grid = div()
+        .id(SharedString::from("glyph-symbols"))
+        .debug_selector(|| "glyph-symbols".to_string())
+        .flex()
+        .flex_row()
+        .flex_wrap()
+        .gap_1()
+        .max_h(px(220.0))
+        .overflow_y_scroll();
+    for symbol in symbols {
         grid = grid.child(symbol_chip(state, symbol, theme));
     }
     grid

@@ -5,6 +5,7 @@
 
 pub mod drawing;
 pub mod glyph_picker;
+pub mod icons;
 pub mod ligatures;
 pub mod preview;
 pub mod tools;
@@ -101,7 +102,7 @@ const CARET_HEIGHT: f32 = 14.0;
 /// напрямую, без системного обработчика текста.
 ///
 /// У сфокусированного поля показывается курсор: вертикальная черта сразу
-/// после текста.
+/// после текста, а в пустом поле — перед плейсхолдером.
 pub fn text_field(
     state: &Entity<AppState>,
     spec: FieldSpec,
@@ -121,6 +122,32 @@ pub fn text_field(
         .focused(cx)
         .is_some_and(|focused| focused == spec.focus.clone());
     let caret_visible = focused && state.read(cx).caret_visible;
+    // В пустом поле каретка стоит перед плейсхолдером, в заполненном — после
+    // текста.
+    let mut content = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .overflow_hidden()
+        .whitespace_nowrap();
+    if value.is_empty() {
+        if caret_visible {
+            content = content.child(caret(selector, theme));
+        }
+        content = content.child(
+            div()
+                .overflow_hidden()
+                .text_color(theme.text_muted)
+                .child(placeholder),
+        );
+    } else {
+        content = content.child(div().overflow_hidden().child(value));
+        if caret_visible {
+            content = content.child(caret(selector, theme));
+        } else {
+            content = content.child(div().id(SharedString::from(format!("{selector}-caret-off"))));
+        }
+    }
     div()
         .id(SharedString::from(format!("{selector}-field")))
         .debug_selector(move || format!("{selector}-field"))
@@ -129,6 +156,7 @@ pub fn text_field(
         .px_2()
         .flex()
         .items_center()
+        .overflow_hidden()
         .rounded_sm()
         .border_1()
         .border_color(theme.border)
@@ -151,28 +179,18 @@ pub fn text_field(
         .on_click(move |_, window, _| {
             window.focus(&focus_for_click);
         })
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .child(if value.is_empty() {
-                    div().text_color(theme.text_muted).child(placeholder)
-                } else {
-                    div().child(value)
-                })
-                .child(if caret_visible {
-                    div()
-                        .id(SharedString::from(format!("{selector}-caret")))
-                        .debug_selector(move || format!("{selector}-caret"))
-                        .w(px(CARET_WIDTH))
-                        .h(px(CARET_HEIGHT))
-                        .bg(theme.text)
-                        .flex_none()
-                } else {
-                    div().id(SharedString::from(format!("{selector}-caret-off")))
-                }),
-        )
+        .child(content)
+}
+
+/// Каретка текстового поля.
+fn caret(selector: &str, theme: Theme) -> impl IntoElement {
+    div()
+        .id(SharedString::from(format!("{selector}-caret")))
+        .debug_selector(move || format!("{selector}-caret"))
+        .w(px(CARET_WIDTH))
+        .h(px(CARET_HEIGHT))
+        .bg(theme.text)
+        .flex_none()
 }
 
 /// Новое значение текстового поля по нажатой клавише.

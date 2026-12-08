@@ -73,6 +73,12 @@ pub fn render(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> im
         .gap_2()
         .p_2()
         .w_full()
+        .child(
+            div()
+                .text_sm()
+                .text_color(theme.text_muted)
+                .child(t(language, "panel-preview")),
+        )
         .child(text_field(
             state,
             FieldSpec {
@@ -154,10 +160,15 @@ fn preview_canvas(
         move |_bounds, _window, _cx| (),
         move |bounds, _prepaint, window, _cx| {
             let baseline = bounds.top() + gpui::px(ascender_px);
+            let clip = ClipRect::from_bounds(bounds);
             let mut x = bounds.left();
             for shape in &shapes {
+                // Глифы за правым краем холста не рисуются вовсе.
+                if x > bounds.right() {
+                    break;
+                }
                 for contour in &shape.contours {
-                    let Some(path) = contour_path(contour, x, baseline, scale) else {
+                    let Some(path) = contour_path(contour, x, baseline, scale, &clip) else {
                         continue;
                     };
                     window.paint_path(path, color);
@@ -174,25 +185,115 @@ fn preview_canvas(
     .border_color(theme.border)
 }
 
-/// Путь одного контура в экранных координатах.
+/// Прямоугольник отсечения в экранных координатах.
+struct ClipRect {
+    left: f32,
+    top: f32,
+    right: f32,
+    bottom: f32,
+}
+
+impl ClipRect {
+    /// Прямоугольник по границам холста.
+    fn from_bounds(bounds: gpui::Bounds<gpui::Pixels>) -> Self {
+        Self {
+            left: f32::from(bounds.left()),
+            top: f32::from(bounds.top()),
+            right: f32::from(bounds.right()),
+            bottom: f32::from(bounds.bottom()),
+        }
+    }
+}
+
+/// Точка в экранных координатах.
+type ScreenPoint = (f32, f32);
+
+/// Отсечение многоугольника прямоугольником (алгоритм Сазерленда — Ходжмана).
+///
+/// Контуры глифов, выходящие за пределы холста, обрезаются по границам, чтобы
+/// текст не вылезал за пределы превью.
+fn clip_polygon(points: &[ScreenPoint], rect: &ClipRect) -> Vec<ScreenPoint> {
+    let mut output = points.to_vec();
+    for edge in 0..4 {
+        if output.is_empty() {
+            break;
+        }
+        let input = output;
+        output = Vec::with_capacity(input.len() + 4);
+        for index in 0..input.len() {
+            let current = input[index];
+            let previous = input[(index + input.len() - 1) % input.len()];
+            let (current_inside, previous_inside) = match edge {
+                0 => (current.0 >= rect.left, previous.0 >= rect.left),
+                1 => (current.0 <= rect.right, previous.0 <= rect.right),
+                2 => (current.1 >= rect.top, previous.1 >= rect.top),
+                _ => (current.1 <= rect.bottom, previous.1 <= rect.bottom),
+            };
+            if current_inside {
+                if !previous_inside {
+                    output.push(crossing(previous, current, edge, rect));
+                }
+                output.push(current);
+            } else if previous_inside {
+                output.push(crossing(previous, current, edge, rect));
+            }
+        }
+    }
+    output
+}
+
+/// Точка пересечения отрезка со стороной прямоугольника.
+fn crossing(from: ScreenPoint, to: ScreenPoint, edge: usize, rect: &ClipRect) -> ScreenPoint {
+    match edge {
+        0 => {
+            let t = (rect.left - from.0) / (to.0 - from.0);
+            (rect.left, from.1 + (to.1 - from.1) * t)
+        }
+        1 => {
+            let t = (rect.right - from.0) / (to.0 - from.0);
+            (rect.right, from.1 + (to.1 - from.1) * t)
+        }
+        2 => {
+            let t = (rect.top - from.1) / (to.1 - from.1);
+            (from.0 + (to.0 - from.0) * t, rect.top)
+        }
+        _ => {
+            let t = (rect.bottom - from.1) / (to.1 - from.1);
+            (from.0 + (to.0 - from.0) * t, rect.bottom)
+        }
+    }
+}
+
+/// Путь одного контура в экранных координатах (с отсечением по холсту).
 fn contour_path(
     contour: &[Point],
     origin_x: gpui::Pixels,
     baseline: gpui::Pixels,
     scale: f32,
+    clip: &ClipRect,
 ) -> Option<gpui::Path<gpui::Pixels>> {
-    let first = contour.first()?;
+    if contour.is_empty() {
+        return None;
+    }
+    // Контур переводится в экранные координаты и обрезается по холсту.
+    let screen: Vec<ScreenPoint> = contour
+        .iter()
+        .map(|point| {
+            (
+                f32::from(origin_x) + point.x * scale,
+                f32::from(baseline) - point.y * scale,
+            )
+        })
+        .collect();
+    let clipped = clip_polygon(&screen, clip);
+    if clipped.len() < 3 {
+        return None;
+    }
     // Заливка по правилу nonzero: наложенные контуры объединяются.
     let mut builder = crate::fill::path_builder();
-    builder.move_to(gpui::point(
-        origin_x + gpui::px(first.x * scale),
-        baseline - gpui::px(first.y * scale),
-    ));
-    for point in &contour[1..] {
-        builder.line_to(gpui::point(
-            origin_x + gpui::px(point.x * scale),
-            baseline - gpui::px(point.y * scale),
-        ));
+    builder.move_to(gpui::point(gpui::px(clipped[0].0), gpui::px(clipped[0].1)));
+    for point in &clipped[1..] {
+        builder.line_to(gpui::point(gpui::px(point.0), gpui::px(point.1)));
     }
     builder.close();
     builder.build().ok()
