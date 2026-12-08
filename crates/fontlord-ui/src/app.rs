@@ -129,6 +129,14 @@ impl RootView {
             Err(error) => (AppSettings::default(), Some(error)),
         };
 
+        crate::log_debug!(
+            "запуск: каталог настроек={:?} язык={:?} тема={:?} оптимизация={:?} ошибка={:?}",
+            crate::settings::AppSettings::config_path(),
+            settings.language,
+            settings.theme,
+            settings.optimization,
+            load_error
+        );
         let language = settings.language;
         let localizer = Localizer::new(language).unwrap_or_else(|_| {
             // Перевод не должен быть причиной падения: при ошибке берём английский.
@@ -1074,6 +1082,9 @@ impl RootView {
 /// Счётчик кадров для отладочного журнала.
 static FRAME_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// Время предыдущего кадра: по нему считается период отрисовки.
+static LAST_FRAME: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
 impl Render for RootView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let frame_started = std::time::Instant::now();
@@ -1096,15 +1107,18 @@ impl Render for RootView {
         let theme = self.theme(cx);
 
         {
-            // Время построения интерфейса: в журнал попадает каждый двадцатый
-            // кадр, чтобы не засорять файл.
+            // Период между кадрами и время построения интерфейса: по ним
+            // видно, где тратится время при рисовании.
             let count = FRAME_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-            if count % 20 == 0 {
-                crate::log_debug!(
-                    "кадр №{count}: построение интерфейса {:?}",
-                    frame_started.elapsed()
-                );
-            }
+            let mut last = LAST_FRAME.lock().expect("время кадра");
+            let period = last.map(|previous| previous.elapsed());
+            *last = Some(std::time::Instant::now());
+            drop(last);
+            crate::log_debug!(
+                "кадр №{count}: период {:?} построение {:?}",
+                period,
+                frame_started.elapsed()
+            );
         }
 
         div()
@@ -1125,7 +1139,7 @@ impl Render for RootView {
             })
             .on_mouse_down(gpui::MouseButton::Left, {
                 let entity: Entity<Self> = cx.entity();
-                move |event, _, cx| {
+                move |event, _, _cx| {
                     crate::log_debug!(
                         "нажатие ЛКМ в окне: ({:.0}, {:.0})",
                         f32::from(event.position.x),

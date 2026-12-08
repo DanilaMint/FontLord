@@ -133,8 +133,27 @@ impl AppSettings {
         }
     }
 
-    /// Путь к файлу настроек.
+    /// Каталог, из которого читаются настройки.
+    ///
+    /// Приоритет у каталога, где файл настроек уже есть: иначе приложение
+    /// ищет настройки не там, где их положили в прошлый раз. Если файла
+    /// нет нигде, берётся первый доступный для записи каталог.
+    pub fn settings_dir() -> Option<PathBuf> {
+        for candidate in Self::config_dir_candidates() {
+            if candidate.join(SETTINGS_FILE_NAME).is_file() {
+                return Some(candidate);
+            }
+        }
+        Self::config_dir()
+    }
+
+    /// Путь к файлу настроек для чтения.
     pub fn config_path() -> Option<PathBuf> {
+        Some(Self::settings_dir()?.join(SETTINGS_FILE_NAME))
+    }
+
+    /// Путь к файлу настроек для записи.
+    pub fn write_path() -> Option<PathBuf> {
         Some(Self::config_dir()?.join(SETTINGS_FILE_NAME))
     }
 
@@ -151,8 +170,12 @@ impl AppSettings {
     }
 
     /// Сохраняет настройки в файл.
+    ///
+    /// Запись идёт в первый доступный для записи каталог: если основной
+    /// каталог конфигурации смонтирован только для чтения, настройки
+    /// сохраняются в запасной каталог, а не теряются.
     pub fn save(&self) -> Result<(), String> {
-        let Some(path) = Self::config_path() else {
+        let Some(path) = Self::write_path() else {
             return Err("не удалось определить каталог конфигурации".to_string());
         };
         save_to(self, &path)

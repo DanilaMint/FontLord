@@ -90,6 +90,17 @@ pub struct CanvasSnapshot {
 
 /// Рисует снимок холста в окне.
 pub fn paint_snapshot(window: &mut Window, snapshot: &CanvasSnapshot) {
+    let started = std::time::Instant::now();
+    paint_snapshot_inner(window, snapshot);
+    crate::log_debug!(
+        "отрисовка холста: {:?} элементов={}",
+        started.elapsed(),
+        snapshot.elements.len()
+    );
+}
+
+/// Отрисовка снимка холста.
+fn paint_snapshot_inner(window: &mut Window, snapshot: &CanvasSnapshot) {
     paint_origin_guide(window, &snapshot.transform, snapshot.theme.accent);
     paint_guidelines(
         window,
