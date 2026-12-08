@@ -86,6 +86,8 @@ pub struct AppState {
     pub show_guidelines: bool,
     /// Занято ли приложение долгой операцией (сборка или импорт шрифта).
     pub busy: bool,
+    /// Локализованная подпись текущей долгой операции (показывается в статус-баре).
+    pub busy_label: Option<String>,
     /// Режим оптимизации росчерка кисти.
     pub optimization: OptimizationMode,
     /// Выбранный диапазон кодов Unicode (начало и конец включительно).
@@ -142,6 +144,7 @@ impl AppState {
             pan: Point::new(0.0, 0.0),
             show_guidelines: true,
             busy: false,
+            busy_label: None,
             optimization: OptimizationMode::default(),
             glyph_range: None,
             glyph_range_page: 0,
@@ -359,6 +362,15 @@ impl AppState {
     /// Показывает уведомление в интерфейсе.
     pub fn notify(&mut self, message: impl Into<String>) {
         self.toast = Some(message.into());
+    }
+
+    /// Отмечает начало или конец долгой операции.
+    ///
+    /// `label` — локализованная подпись операции для статус-бара; `None`
+    /// означает, что операция закончилась.
+    pub fn set_busy(&mut self, label: Option<String>) {
+        self.busy = label.is_some();
+        self.busy_label = label;
     }
 
     /// Настройки проекта, отражающие состояние интерфейса.

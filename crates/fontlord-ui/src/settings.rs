@@ -29,10 +29,10 @@ pub struct AppSettings {
     #[serde(default = "default_version")]
     pub version: u32,
     /// Язык интерфейса.
-    #[serde(default)]
+    #[serde(default = "default_language")]
     pub language: Language,
     /// Тема оформления.
-    #[serde(default)]
+    #[serde(default = "default_theme")]
     pub theme: ThemeKind,
     /// Режим оптимизации росчерка кисти.
     #[serde(default)]
@@ -44,6 +44,16 @@ pub struct AppSettings {
 
 fn default_version() -> u32 {
     SETTINGS_VERSION
+}
+
+/// Язык по умолчанию: английский.
+fn default_language() -> Language {
+    Language::English
+}
+
+/// Тема по умолчанию: системная.
+fn default_theme() -> ThemeKind {
+    ThemeKind::System
 }
 
 impl Default for AppSettings {
@@ -156,10 +166,12 @@ mod tests {
     #[test]
     fn settings_round_trip_through_file() {
         let path = std::env::temp_dir().join("fontlord-settings-round-trip.json");
-        let mut settings = AppSettings::default();
-        settings.language = Language::Russian;
-        settings.theme = ThemeKind::Dark;
-        settings.optimization = OptimizationMode::Aggressive;
+        let settings = AppSettings {
+            language: Language::Russian,
+            theme: ThemeKind::Dark,
+            optimization: OptimizationMode::Aggressive,
+            ..AppSettings::default()
+        };
 
         save_to(&settings, &path).expect("настройки сохраняются");
         let loaded = load_from(&path).expect("настройки читаются");

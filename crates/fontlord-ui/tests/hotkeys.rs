@@ -2,7 +2,7 @@
 
 use std::ops::Deref;
 
-use fontlord_core::document::{ElementKind, Language};
+use fontlord_core::document::ElementKind;
 use fontlord_core::geometry::Point;
 use fontlord_core::tools::Tool;
 use fontlord_core::tools::shapes::rectangle;
@@ -18,7 +18,7 @@ use gpui::{
 fn open_window(cx: &mut TestAppContext) -> (gpui::Entity<RootView>, &mut VisualTestContext) {
     cx.add_window_view(|_, cx| {
         let state = cx.new(|_| AppState::new());
-        RootView::new(Language::English, state, cx)
+        RootView::new(state, cx)
     })
 }
 

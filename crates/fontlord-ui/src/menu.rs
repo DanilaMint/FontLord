@@ -503,8 +503,13 @@ fn render_item(
         .hover(|style| style.bg(theme.elevated))
         .on_click(move |_, _, cx| handler(action, cx))
         .on_hover(move |hovered, _, cx| {
-            if let Some(submenu_index) = submenu_index {
-                hover_handler(if *hovered { Some(submenu_index) } else { None }, cx);
+            match submenu_index {
+                // Пункт с подменю: наведение открывает подменю, уход — закрывает.
+                Some(index) => {
+                    hover_handler(if *hovered { Some(index) } else { None }, cx);
+                }
+                // Обычный пункт: наведение закрывает открытое подменю.
+                None => hover_handler(None, cx),
             }
         })
         .child(label)
@@ -522,7 +527,7 @@ fn render_submenu_entry(
     index: usize,
     submenu: &MenuSubmenu,
     theme: &Theme,
-    on_select: &MenuSelectHandler,
+    _on_select: &MenuSelectHandler,
     on_submenu_hover: &SubmenuHoverHandler,
 ) -> impl IntoElement {
     let label = submenu.label.clone();
@@ -625,11 +630,37 @@ mod tests {
     fn every_menu_item_has_action() {
         let localizer = Localizer::new(Language::English).expect("перевод загружается");
         for menu in build_menus(&localizer) {
-            assert!(!menu.items.is_empty(), "меню {} пустое", menu.title);
+            assert!(
+                !menu.items.is_empty() || !menu.submenus.is_empty(),
+                "меню {} пустое",
+                menu.title
+            );
             for item in menu.items {
                 assert!(!item.label.is_empty());
             }
+            for submenu in menu.submenus {
+                assert!(!submenu.items.is_empty(), "подменю {} пустое", submenu.label);
+                for item in submenu.items {
+                    assert!(!item.label.is_empty());
+                }
+            }
         }
+    }
+
+    #[test]
+    fn view_and_settings_menus_have_submenus() {
+        let localizer = Localizer::new(Language::English).expect("перевод загружается");
+        let menus = build_menus(&localizer);
+        let view = menus
+            .iter()
+            .find(|menu| menu.id == MenuId::View)
+            .expect("меню «Вид» есть");
+        assert!(!view.submenus.is_empty(), "у меню «Вид» есть подменю");
+        let settings = menus
+            .iter()
+            .find(|menu| menu.id == MenuId::Settings)
+            .expect("меню «Настройки» есть");
+        assert!(!settings.submenus.is_empty(), "у меню «Настройки» есть подменю");
     }
 
     #[test]

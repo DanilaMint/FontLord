@@ -41,7 +41,6 @@ view-theme-dark = Dark
 view-theme-light = Light
 view-theme-system = Follow system
 
-tool-cursor = Cursor
 tool-brush = Brush
 tool-eraser = Eraser
 tool-line = Line
@@ -167,3 +166,6 @@ panel-glyph-range-all = Whole Unicode range
 status-compiling = Compiling font
 status-decompiling = Decompiling font
 status-exporting = Exporting font
+
+export-done = Saved files: {count}
+export-failed = Failed to save {count} files: {errors}

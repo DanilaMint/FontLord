@@ -93,12 +93,19 @@ pub fn apply_local_command(
             });
             CommandOutcome::MenuNeedsRebuild
         }
+        MenuAction::SetOptimization(mode) => {
+            state.update(cx, |state, _| {
+                state.optimization = mode;
+            });
+            CommandOutcome::Done
+        }
         MenuAction::NewProject
         | MenuAction::OpenProject
         | MenuAction::Save
         | MenuAction::SaveAs
         | MenuAction::Close
         | MenuAction::Export(_)
+        | MenuAction::ExportAll
         | MenuAction::Decompile(_)
         | MenuAction::OpenDocs
         | MenuAction::About
@@ -109,7 +116,7 @@ pub fn apply_local_command(
 /// Инструмент интерфейса в терминах ядра.
 pub fn tool_for(tool: crate::menu::ToolId) -> Tool {
     match tool {
-        crate::menu::ToolId::Selection => Tool::Selection,
+        crate::menu::ToolId::Cursor => Tool::Cursor,
         crate::menu::ToolId::Brush => Tool::Brush,
         crate::menu::ToolId::Eraser => Tool::Eraser,
         crate::menu::ToolId::Line => Tool::Line,
@@ -117,6 +124,8 @@ pub fn tool_for(tool: crate::menu::ToolId) -> Tool {
         crate::menu::ToolId::Rectangle => Tool::Rectangle,
         crate::menu::ToolId::Triangle => Tool::Triangle,
         crate::menu::ToolId::Bezier => Tool::Bezier,
+        crate::menu::ToolId::Zoom => Tool::Zoom,
+        crate::menu::ToolId::Transform => Tool::Transform,
     }
 }
 
@@ -167,6 +176,11 @@ pub fn pick_open_path(extension: &str) -> Option<PathBuf> {
         .pick_file()
 }
 
+/// Диалог выбора каталога: возвращает выбранный путь.
+pub fn pick_folder() -> Option<PathBuf> {
+    rfd::FileDialog::new().pick_folder()
+}
+
 /// Экспорт проекта в файл.
 pub fn export_to_file(
     project: &fontlord_core::document::Project,
@@ -209,6 +223,28 @@ pub fn decompile_file(
         .map_err(|error| error_message(localizer, "error-import-font", &error))
 }
 
+/// Экспорт проекта в файл без локализации ошибок.
+///
+/// Нужен для фонового потока: локализатор нельзя переносить в другой поток.
+pub fn export_to_file_plain(
+    project: &fontlord_core::document::Project,
+    format: ExportFormat,
+    path: &Path,
+) -> Result<(), String> {
+    let bytes = fontlord_format::export::export_project(project, export_format(format))
+        .map_err(|error| error.to_string())?;
+    std::fs::write(path, bytes).map_err(|error| error.to_string())
+}
+
+/// Импорт шрифта в проект без локализации ошибок (для фонового потока).
+pub fn decompile_file_plain(
+    path: &Path,
+    format: DecompileFormat,
+) -> Result<fontlord_core::document::Project, String> {
+    fontlord_format::decompile::decompile_font_from_file(path, decompile_format(format))
+        .map_err(|error| error.to_string())
+}
+
 /// Локализованное сообщение об ошибке по ключу перевода.
 fn error_message(localizer: &Localizer, key: &str, error: &dyn std::fmt::Display) -> String {
     let mut args = FluentArgs::new();
@@ -224,7 +260,7 @@ mod tests {
     #[test]
     fn tool_mapping_covers_all_tools() {
         let tools = [
-            ToolId::Selection,
+            ToolId::Cursor,
             ToolId::Brush,
             ToolId::Eraser,
             ToolId::Line,
@@ -232,10 +268,14 @@ mod tests {
             ToolId::Rectangle,
             ToolId::Triangle,
             ToolId::Bezier,
+            ToolId::Zoom,
+            ToolId::Transform,
         ];
         let mapped: Vec<Tool> = tools.into_iter().map(tool_for).collect();
-        assert_eq!(mapped.len(), 8);
+        assert_eq!(mapped.len(), 10);
         assert!(mapped.contains(&Tool::Bezier));
+        assert!(mapped.contains(&Tool::Zoom));
+        assert!(mapped.contains(&Tool::Transform));
     }
 
     #[test]

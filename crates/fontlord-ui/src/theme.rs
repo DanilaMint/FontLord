@@ -70,6 +70,9 @@ impl Theme {
             accent: color(0x2f6fdd),
             canvas_background: color(0xffffff),
             canvas_foreground: color(0x1a1a1a),
+            hover: color(0xeef0f4),
+            selected: color(0xd6e3fb),
+            panel_background: color(0xffffff),
         }
     }
 

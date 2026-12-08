@@ -41,7 +41,6 @@ view-theme-dark = Темная
 view-theme-light = Светлая
 view-theme-system = Как в системе
 
-tool-cursor = Курсор
 tool-brush = Кисть
 tool-eraser = Ластик
 tool-line = Линия
@@ -167,3 +166,6 @@ panel-glyph-range-all = Весь диапазон Unicode
 status-compiling = Компиляция шрифта
 status-decompiling = Декомпиляция шрифта
 status-exporting = Экспорт шрифта
+
+export-done = Сохранено файлов: {count}
+export-failed = Не удалось сохранить файлов: {count}, ошибки: {errors}

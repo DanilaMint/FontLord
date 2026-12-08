@@ -36,9 +36,10 @@ pub(crate) mod ttf;
 pub(crate) mod woff;
 pub(crate) mod woff2;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use fontlord_core::document::Project;
+use rayon::prelude::*;
 
 use plan::build_plan;
 
@@ -130,4 +131,134 @@ pub fn export_project_to_file(
     let bytes = export_project(project, format)?;
     std::fs::write(path, bytes)?;
     Ok(())
+}
+
+/// Результат экспорта проекта в один формат.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExportResult {
+    /// Формат, в который собирался шрифт.
+    pub format: ExportFormat,
+    /// Путь к записанному файлу; `None`, если сборка или запись не удалась.
+    pub path: Option<PathBuf>,
+    /// Текст ошибки, если экспорт не удался.
+    pub error: Option<String>,
+}
+
+/// Все форматы, которые собираются при экспорте «всё».
+const ALL_FORMATS: [ExportFormat; 5] = [
+    ExportFormat::TrueType,
+    ExportFormat::OpenType,
+    ExportFormat::Woff,
+    ExportFormat::Woff2,
+    ExportFormat::Eot,
+];
+
+/// Экспортирует проект во все поддерживаемые форматы в указанный каталог.
+///
+/// Форматы собираются параллельно. Ошибка одного формата не мешает остальным:
+/// для каждого формата возвращается отдельный результат.
+pub fn export_project_all_to_dir(project: &Project, dir: &Path) -> Vec<ExportResult> {
+    let name = sanitize_file_stem(&project.name);
+    ALL_FORMATS
+        .into_par_iter()
+        .map(|format| {
+            let path = dir.join(format!("{name}.{}", format.extension()));
+            match export_project_to_file(project, format, &path) {
+                Ok(()) => ExportResult {
+                    format,
+                    path: Some(path),
+                    error: None,
+                },
+                Err(error) => ExportResult {
+                    format,
+                    path: None,
+                    error: Some(error.to_string()),
+                },
+            }
+        })
+        .collect()
+}
+
+/// Имя проекта, пригодное для имени файла.
+///
+/// Разделители пути убираются: имя файла не должно уводить запись за пределы
+/// выбранного каталога.
+fn sanitize_file_stem(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|character| match character {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+            other => other,
+        })
+        .collect();
+    let trimmed = cleaned.trim().trim_matches('.').to_string();
+    if trimmed.is_empty() {
+        "Untitled".to_string()
+    } else {
+        trimmed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fontlord_core::document::{ElementKind, Glyph};
+    use fontlord_core::geometry::Point;
+    use fontlord_core::tools::shapes;
+
+    /// Проект с одним простым глифом: он экспортируется во все форматы.
+    fn sample_project() -> Project {
+        let mut project = Project {
+            name: "TestFont".to_string(),
+            ..Project::default()
+        };
+        let mut next_id = 0u64;
+        let mut glyph = Glyph::new('A');
+        glyph.add_element(
+            ElementKind::Shape,
+            shapes::rectangle(Point::new(0.0, 0.0), Point::new(300.0, 700.0)),
+            &mut next_id,
+        );
+        glyph.update_advance_width(50);
+        project.glyphs.push(glyph);
+        project
+    }
+
+    #[test]
+    fn all_formats_are_exported_into_directory() {
+        let project = sample_project();
+        let dir = std::env::temp_dir().join("fontlord-export-all");
+        std::fs::create_dir_all(&dir).expect("каталог создан");
+
+        let results = export_project_all_to_dir(&project, &dir);
+        assert_eq!(results.len(), 5);
+        for result in &results {
+            assert!(result.error.is_none(), "ошибка экспорта: {:?}", result.error);
+            let path = result.path.as_ref().expect("файл записан");
+            assert!(path.exists(), "файл не создан: {path:?}");
+            let _ = std::fs::remove_file(path);
+        }
+    }
+
+    #[test]
+    fn file_names_stay_inside_target_directory() {
+        let mut project = sample_project();
+        project.name = "Bad/Name".to_string();
+        let dir = std::env::temp_dir().join("fontlord-export-all-names");
+        std::fs::create_dir_all(&dir).expect("каталог создан");
+
+        let results = export_project_all_to_dir(&project, &dir);
+        assert_eq!(results.len(), 5);
+        for result in &results {
+            let path = result.path.as_ref().expect("файл записан");
+            assert!(path.starts_with(&dir), "файл вне каталога: {path:?}");
+            let _ = std::fs::remove_file(path);
+        }
+    }
+
+    #[test]
+    fn file_stem_is_sanitized() {
+        assert_eq!(sanitize_file_stem("a/b"), "a_b");
+        assert_eq!(sanitize_file_stem("   "), "Untitled");
+    }
 }

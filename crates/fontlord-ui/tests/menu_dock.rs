@@ -13,7 +13,7 @@ use gpui::{AppContext, TestAppContext, VisualTestContext, px};
 fn open_window(cx: &mut TestAppContext) -> (gpui::Entity<RootView>, &mut VisualTestContext) {
     cx.add_window_view(|_, cx| {
         let state = cx.new(|_| AppState::new());
-        RootView::new(fontlord_core::document::Language::English, state, cx)
+        RootView::new(state, cx)
     })
 }
 
