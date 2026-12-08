@@ -8,191 +8,157 @@ open-source font editor in which glyphs are drawn with the mouse (the
 "Program"), and any derivative works based on the Program ("Derivative
 Works").
 
-The Program is free software. Everyone may download, copy, modify and
+The Program is free software: everyone may download, copy, modify and
 redistribute it and its Derivative Works free of charge, subject to the
 terms below. Terms 2 (No Sell), 3 (Fonts Created from Scratch) and 4
-(Decompiled and Modified Fonts) are additional conditions of this License
-and modify the Apache License 2.0 where they conflict with it; in all
-other respects the Apache License 2.0 applies as published in
-`licenses/LICENSE-APACHE-2.0.txt`. The MIT License, as published in
-`licenses/LICENSE-MIT.txt`, applies to third-party components distributed
-under it.
+(Decompiled and Modified Fonts) are additional conditions that modify the
+Apache License 2.0 where they conflict with it; in all other respects the
+Apache License 2.0 applies as published in `licenses/LICENSE-APACHE-2.0.txt`,
+and the MIT License in `licenses/LICENSE-MIT.txt` applies to third-party
+components distributed under it.
 
 1. Grant of Copyright License
 
-Subject to the terms and conditions of this License, the Licensor
-hereby grants to You a perpetual, worldwide, non-exclusive, no-charge,
+Subject to the terms and conditions of this License, the Licensor hereby
+grants to You a perpetual, worldwide, non-exclusive, no-charge,
 royalty-free, irrevocable copyright license to reproduce, prepare Derivative
 Works of, publicly display, publicly perform, sublicense, and distribute the
-Program and such Derivative Works in Source or Object form, except that the
-rights to sell are excluded as stated in Section 2.
-
-Each Contributor grants to You a perpetual, worldwide, non-exclusive,
-no-charge, royalty-free, irrevocable (except as stated in this Section)
-patent license to make, have made, use, offer to sell, sell, import, and
-otherwise transfer the Program, except that the rights to sell are excluded
-as stated in Section 2.
-
+Program and such Derivative Works in Source or Object form; each
+Contributor grants the same rights under a patent license to make, have
+made, use, offer to sell, sell, import, and otherwise transfer the Program.
+In both cases the rights to sell are excluded as stated in Section 2.
 Terms "Contributor", "Work", "Derivative Works", "Source form" and "Object
 form" have the meanings established by the Apache License 2.0.
 
 2. No Sell
 
 2.1 Selling or otherwise transferring the Program for a fee is prohibited.
-This includes the Program's source code, binary builds, installer packages,
-builds for any platform, and builds obtained by decompiling or restoring an
-Object form build.
+This includes its source code, binary builds, installer packages, builds for
+any platform, and builds obtained by decompiling or restoring an Object form
+build.
 
 2.2 Selling, renting, paid licensing or otherwise charging for any
-Derivative Work, including a modification, port, wrapper, plugin, extension
-or other derivative based on the Program, is prohibited.
+Derivative Work — a modification, port, wrapper, plugin, extension or other
+derivative based on the Program — is prohibited.
 
 2.3 Charging for any service provided on the basis of the Program is
 prohibited, including consulting, configuration, installation, customization,
-training, maintenance and support, whenever the service depends on the use
-of the Program or of its Derivative Works.
+training, maintenance and support, whenever the service depends on the use of
+the Program or of its Derivative Works.
 
-2.4 The following are permitted and are not a violation of this License:
-free redistribution of the Program and its Derivative Works in any form,
-including publishing the source code and binary or archive releases; free
-modification of the Program and its Derivative Works; use of the Program and
-its Derivative Works for any purpose, including commercial use, provided
-that neither the Program nor a Derivative Work is sold and no service
-falling under Section 2.3 is charged for; and selling fonts and other works
-created with the Program in accordance with Section 3.
+2.4 The following are permitted: free redistribution of the Program and its
+Derivative Works in any form, including publishing the source code and
+binary or archive releases; free modification of the Program and its
+Derivative Works; use of the Program for any purpose, including commercial
+use, provided that neither the Program nor a Derivative Work is sold and no
+service falling under Section 2.3 is charged for; and selling fonts and
+other works created with the Program in accordance with Section 3.
 
 2.5 The No Sell restriction is an essential condition of the grant in
-Section 1. To the extent that any provision of the Apache License 2.0 could
-be read as permitting a sale, such a reading is excluded: this Section
-takes precedence. The No Sell restriction is the Licensor's own additional
-condition and does not replace or exclude any other restriction of the
-Apache License 2.0.
+Section 1: to the extent that any provision of the Apache License 2.0 could
+be read as permitting a sale, such a reading is excluded.
 
 3. Rights to Fonts Created from Scratch
 
 3.1 A "font created from scratch" is a glyph, outline, metric, table,
 letterform or other font element created independently by the author of the
-font, without copying, decompiling, converting, extracting or otherwise
-using protected elements of any existing font.
+font, without copying, decompiling, converting or extracting protected
+elements of any existing font. All rights in such fonts, including
+exclusive ownership, copyright, rights in the program code, source data,
+metrics and design, belong entirely to their author; FontLord claims no
+rights in them.
 
-3.2 All rights in fonts created from scratch, including exclusive
-ownership, copyright, rights in the program code, source data, metrics and
-design, belong entirely to their author. FontLord claims no rights in such
-fonts.
-
-3.3 Use of the Program creates no rights for the Licensor, the Licensors or
+3.2 Use of the Program creates no rights for the Licensor, the Licensors or
 the Contributors in the results obtained by the user through it, except as
-stated in Sections 1 and 2.
-
-3.4 Sale, distribution and any other use of fonts created from scratch are
-governed solely by the terms chosen by their author and are not restricted
-by this License.
+stated in Sections 1 and 2. Sale, distribution and any other use of fonts
+created from scratch are governed solely by the terms chosen by their author
+and are not restricted by this License.
 
 4. Rights to Decompiled and Modified Fonts
 
 4.1 A "decompiled font" is a font obtained by decompiling, parsing,
-converting, extracting, tracing or otherwise reproducing the structure and
-outlines of an existing font, including with the help of the Program's
-decompiling features.
+converting, extracting or tracing the structure and outlines of an existing
+font.
 
 4.2 Rights in decompiled fonts and in any modifications of existing fonts
 are determined solely by the license and terms of use of the original font.
-This License grants, extends and restricts no such rights.
+This License grants, extends and restricts no such rights. Decompiling or
+modifying a font does not make the result free of the rights of the original
+copyright holder: the licensee is responsible for making sure that
+decompiling, converting and distributing a given font is permitted by the
+original font's license.
 
-4.3 Decompiling or modifying a font does not make the result free of the
-rights of the original copyright holder. The licensee is responsible for
-making sure that decompiling, converting and distributing a given font is
-permitted by the original font's license.
-
-4.4 This Section is not a statement that decompiling is lawful in any
-particular jurisdiction and does not replace advice from a qualified
-lawyer.
+4.3 This Section is not a statement that decompiling is lawful in any
+particular jurisdiction and does not replace advice from a lawyer.
 
 5. Redistribution Requirements
 
-5.1 When redistributing the Program or Derivative Works, in Source or
-Object form, you must:
+5.1 When redistributing the Program or Derivative Works, in Source or Object
+form, you must:
 
-  (a) reproduce the copyright notice, the patent notice and the
-      disclaimer of warranty of the Licensor in every copy;
+  (a) reproduce the copyright notice, the patent notice, the disclaimer of
+      warranty and the text of this License (or a pointer to it) in every
+      copy;
 
-  (b) reproduce the copyright notice of the Licensor and the text of this
-      License, or a pointer to them, in every copy;
-
-  (c) cause any modified files to carry prominent notices stating that you
+  (b) cause any modified files to carry prominent notices stating that you
       changed the files;
 
-  (d) retain, in the Source form of any Derivative Works you distribute,
-      all copyright, patent, trademark and attribution notices from the
-      Source form of the Program; and
+  (c) retain all copyright, patent, trademark and attribution notices from
+      the Source form of the Program in the Source form of any Derivative
+      Works you distribute; and
 
-  (e) include the NOTICE file of the repository, or reproduce its contents
+  (d) include the NOTICE file of the repository, or reproduce its contents
       in the accompanying distribution material.
 
 5.2 You must not remove or alter any copyright notice, patent notice,
-disclaimer of warranty, or the statement that the work is distributed
-under this License, nor violate the prohibition on selling stated in
-Section 2.
-
-5.3 This License and the NOTICE apply to all copies and Derivative Works,
+disclaimer of warranty, or the statement that the work is distributed under
+this License, nor violate the prohibition on selling stated in Section 2.
+This License and the NOTICE apply to all copies and Derivative Works,
 including binary builds.
 
-6. Third-Party Components
+6. Third-Party Components and Trademarks
 
 6.1 The Program uses third-party components under their own licenses. Their
 complete list, with versions and licenses, is in `THIRD_PARTY_LICENSES.md`,
 and the full license texts are in the `licenses` directory next to that file.
+The terms of this License apply to the FontLord project only and do not
+affect the terms of use of those components. This License does not grant the
+right to use the name "FontLord" or the Licensor's trademarks, service marks
+or logos, except as required for good faith attribution of the origin of the
+Program.
 
-6.2 The terms of this License apply to the FontLord project only and do not
-affect the terms of use of the third-party components listed in
-`THIRD_PARTY_LICENSES.md`.
+7. Disclaimer of Warranty and Limitation of Liability
 
-7. Trademarks
-
-This License does not grant the right to use the name "FontLord", the
-Licensor's trademarks, service marks or logos, except as required for good
-faith attribution of the origin of the Program and its Derivative Works.
-
-8. Disclaimer of Warranty and Limitation of Liability
-
-8.1 To the extent permitted by applicable law, the Program and its
+7.1 To the extent permitted by applicable law, the Program and its
 Derivative Works are provided "AS IS", WITHOUT WARRANTIES OF ANY KIND,
 express or implied, including warranties of title, non-infringement,
 merchantability or fitness for a particular purpose.
 
-8.2 To the extent permitted by applicable law, the liability of the
+7.2 To the extent permitted by applicable law, the liability of the
 Licensor, the Licensors and the Contributors for any damage, including
 indirect, special, incidental or consequential damages, is limited to the
-maximum amount that may be required by applicable law, and shall not
-exceed the amount paid by You for the Program.
+amount paid by You for the Program.
 
-8.3 Nothing in this License, including a violation of Section 2, gives
-rise to a claim for indirect, special, incidental or consequential damages.
+8. Applicable Law
 
-9. Applicable Law
-
-9.1 This License is governed by the law of the jurisdiction in which the
+8.1 This License is governed by the law of the jurisdiction in which the
 Licensor resides at the time the License is granted, unless the Licensor
-specifies a jurisdiction in the accompanying materials. Mandatory
-provisions of applicable law take precedence over this License.
+specifies a jurisdiction in the accompanying materials. Mandatory provisions
+of applicable law take precedence over this License.
 
-9.2 The Licensor may publish a new edition of this License. Each copy
-distributed after the new edition is published is governed by the new
-edition, unless the accompanying materials say otherwise. No new edition
-retroactively revokes rights already granted under a previous edition.
+8.2 The Licensor may publish a new edition of this License; each copy
+distributed afterwards is governed by the new edition, unless the
+accompanying materials say otherwise. No new edition retroactively revokes
+rights already granted. Section 2, Section 3 and Section 4 may not be changed
+in a way that reduces the rights of recipients without the written consent
+of the respective right holders.
 
-9.3 Section 2, Section 3 and Section 4 may not be changed in a way that
-reduces the rights of recipients without the written consent of the
-respective right holders.
-
-10. Related Files
+9. Related Files
 
 - `NOTICE` — attribution and copyright notices.
 - `THIRD_PARTY_LICENSES.md` — list of third-party components and licenses.
 - `docs/license-notice.md` — short version of these terms shown in the
   application (Help menu → License).
-- `licenses/LICENSE-APACHE-2.0.txt`, `licenses/LICENSE-MIT.txt` — full
-  texts of the licenses referenced by this document.
+- `licenses/` — full texts of the licenses referenced by this document.
 
-This document was prepared for the FontLord project and is not legal
-advice.
+This document was prepared for the FontLord project and is not legal advice.

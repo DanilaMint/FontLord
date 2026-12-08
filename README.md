@@ -121,6 +121,7 @@ crates/
   fontlord-format/ чтение и запись шрифтов и проектов
   fontlord-ui/     GUI на GPUI
 l10n/              переводы интерфейса (ru, en)
+assets/icons/      пиктограммы инструментов (набор Lucide, лицензия ISC)
 scripts/           setup-native-libs.sh
 vendor/            локальные патчи зависимостей
 ```
@@ -133,5 +134,10 @@ vendor/            локальные патчи зависимостей
 
 ## Лицензия
 
-См. файл [LICENSE](LICENSE). Состав сторонних лицензий и уведомления описаны
-в `THIRD_PARTY_LICENSES.md` и `NOTICE`.
+FontLord распространяется по FontLord License, Copyright (c) 2026 DanilaMint:
+это свободное ПО с открытым исходным кодом, продажа самой программы и платные
+услуги на её основе запрещены, а бесплатное распространение и модификации
+разрешены. Полный текст — в файле [LICENSE](LICENSE), краткая версия — в
+[docs/license-notice.md](docs/license-notice.md). Состав сторонних лицензий
+(включая набор пиктограмм Lucide) и уведомления описаны в
+`THIRD_PARTY_LICENSES.md` и `NOTICE`.

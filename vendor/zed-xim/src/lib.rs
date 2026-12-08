@@ -24,6 +24,10 @@
 #![allow(clippy::uninlined_format_args, clippy::too_many_arguments)]
 #![cfg_attr(not(feature = "xlib-client"), forbid(unsafe_code))]
 #![forbid(future_incompatible)]
+// Код крейта взят из upstream без изменений: предупреждения новых версий
+// Rust не должны засорять вывод сборки FontLord.
+#![allow(mismatched_lifetime_syntaxes)]
+#![allow(unused_must_use)]
 
 extern crate alloc;
 
