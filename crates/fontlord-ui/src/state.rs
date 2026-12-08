@@ -96,6 +96,11 @@ pub struct AppState {
     pub glyph_range_page: usize,
     /// Инструмент, над которым наведён курсор (для подсказки с названием).
     pub hovered_tool: Option<Tool>,
+    /// Изменилось ли содержимое глифа в текущем перетаскивании.
+    ///
+    /// Флаг нужен, чтобы не писать в историю лишний снимок, когда
+    /// пользователь просто кликнул, не перетащив объект.
+    edit_changed: bool,
 }
 
 impl Default for AppState {
@@ -149,6 +154,7 @@ impl AppState {
             glyph_range: None,
             glyph_range_page: 0,
             hovered_tool: None,
+            edit_changed: false,
         }
     }
 
@@ -334,6 +340,33 @@ impl AppState {
         }
     }
 
+    /// Начинает перетаскивание: записывает снимок глифа в историю.
+    ///
+    /// Снимок записывается один раз на всё перетаскивание, а не на каждое
+    /// движение мыши: иначе история забивается пиксельными шагами, а
+    /// перерисовка глифа становится дороже с каждым кадром.
+    pub fn begin_edit(&mut self) {
+        if let Some(before) = self.current_glyph_snapshot() {
+            self.push_history_snapshot(before);
+        }
+        self.edit_changed = false;
+    }
+
+    /// Отмечает, что содержимое глифа изменилось в текущем перетаскивании.
+    pub fn note_edit_changed(&mut self) {
+        self.edit_changed = true;
+    }
+
+    /// Завершает перетаскивание: записывает итоговое состояние в историю.
+    ///
+    /// Если содержимое не менялось (обычный клик), лишний снимок не пишется.
+    pub fn end_edit(&mut self) {
+        if self.edit_changed {
+            self.record_current_state();
+        }
+        self.edit_changed = false;
+    }
+
     /// Перемещает выделенные элементы на вектор.
     pub fn move_selection(&mut self, delta: Point) {
         if self.selection.is_empty() || delta.length() < f32::EPSILON {
@@ -349,6 +382,21 @@ impl AppState {
         let glyph = self.project.glyph_mut_or_create(codepoint);
         selection::move_elements(glyph, &ids, delta);
         self.record_current_state();
+    }
+
+    /// Перемещает выделенные элементы без записи в историю.
+    ///
+    /// Используется во время перетаскивания: снимки в историю пишутся
+    /// один раз при начале и один раз при конце перетаскивания.
+    pub fn move_selection_quietly(&mut self, delta: Point) {
+        if self.selection.is_empty() || delta.length() < f32::EPSILON {
+            return;
+        }
+        self.edit_changed = true;
+        let ids = self.selection.ids().to_vec();
+        let codepoint = self.current_glyph;
+        let glyph = self.project.glyph_mut_or_create(codepoint);
+        selection::move_elements(glyph, &ids, delta);
     }
 
     /// Применяет снимок состояния к текущему глифу.

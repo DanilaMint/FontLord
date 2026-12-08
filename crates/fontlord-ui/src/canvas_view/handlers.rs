@@ -144,6 +144,8 @@ fn cursor_left_down(state: &Entity<AppState>, point: Point, shift: bool, cx: &mu
                     state.selection.select_only(id);
                 }
             });
+            // Снимок в историю пишется один раз на всё перетаскивание.
+            state.update(cx, |state, _| state.begin_edit());
             session::with_session(|session| {
                 session.action = CanvasAction::MoveSelection { last: point };
             });
@@ -214,6 +216,7 @@ fn transform_left_down(
     }
 
     // Вне рамки выделение можно перетащить целиком.
+    state.update(cx, |state, _| state.begin_edit());
     session::with_session(|session| {
         session.action = CanvasAction::MoveSelection { last: point };
     });
@@ -268,7 +271,7 @@ pub(super) fn handle_mouse_move(
                 return;
             }
             let delta = point - last;
-            state.update(cx, |state, _| state.move_selection(delta));
+            state.update(cx, |state, _| state.move_selection_quietly(delta));
             session::with_session(|session| {
                 session.action = CanvasAction::MoveSelection { last: point };
             });
@@ -374,6 +377,10 @@ pub(super) fn handle_mouse_up(
         CanvasAction::Idle if tool == Tool::Brush => finish_stroke(state, cx),
         CanvasAction::RubberBand { from, to } => {
             select_in_band(state, from, to, event.modifiers.shift, cx)
+        }
+        CanvasAction::MoveSelection { .. } | CanvasAction::MoveNode { .. } => {
+            // Итоговое состояние перетаскивания попадает в историю один раз.
+            state.update(cx, |state, _| state.end_edit());
         }
         _ => {}
     }
@@ -568,6 +575,8 @@ fn start_node_drag(state: &Entity<AppState>, point: Point, cx: &mut App) {
     });
 
     if let Some((contour, node)) = node {
+        // Снимок в историю пишется один раз на всё перетаскивание.
+        state.update(cx, |state, _| state.begin_edit());
         session::with_session(|session| {
             session.action = CanvasAction::MoveNode {
                 element,
@@ -580,6 +589,8 @@ fn start_node_drag(state: &Entity<AppState>, point: Point, cx: &mut App) {
 }
 
 /// Перемещение опорной точки кривой с обновлением пути элемента.
+///
+/// Снимок в историю не пишется: он уже сделан при начале перетаскивания.
 fn move_node(
     state: &Entity<AppState>,
     element: ElementId,
@@ -589,9 +600,7 @@ fn move_node(
     cx: &mut App,
 ) {
     state.update(cx, |app_state, _| {
-        if let Some(before) = app_state.current_glyph().cloned() {
-            app_state.push_history(&before);
-        }
+        app_state.note_edit_changed();
         let codepoint = app_state.current_glyph;
         let glyph = app_state.project.glyph_mut_or_create(codepoint);
         if let Some(item) = glyph.elements.iter_mut().find(|item| item.id == element) {

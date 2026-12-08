@@ -174,6 +174,11 @@ impl RootView {
         &self.layout
     }
 
+    /// Заменяет раскладку дока (используется при загрузке настроек и в тестах).
+    pub fn set_layout(&mut self, layout: DockLayout) {
+        self.layout = layout;
+    }
+
     /// Меню приложения.
     pub fn menus(&self) -> &[Menu] {
         &self.menus

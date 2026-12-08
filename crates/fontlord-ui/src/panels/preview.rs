@@ -36,13 +36,14 @@ pub fn render(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> im
     let language = state.read(cx).language;
     let preview_text = state.read(cx).preview_text.clone();
     let size_text = state.read(cx).preview_size.clone();
-    let (project, units_per_em, ascender) = {
+    // Контуры символов строки собираются под коротким заимствованием состояния:
+    // проект целиком не копируется, берутся только нужные глифы.
+    let (shapes, units_per_em, ascender) = {
         let snapshot = state.read(cx);
-        (
-            snapshot.project.clone(),
-            snapshot.project.units_per_em,
-            snapshot.project.ascender,
-        )
+        let units_per_em = snapshot.project.units_per_em;
+        let ascender = snapshot.project.ascender;
+        let shapes = preview_shapes(&snapshot.project, &preview_text);
+        (shapes, units_per_em, ascender)
     };
 
     let text_placeholder = t(language, "preview-text-placeholder");
@@ -65,8 +66,6 @@ pub fn render(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> im
         .parse::<u32>()
         .unwrap_or(MIN_SIZE_PT)
         .clamp(MIN_SIZE_PT, MAX_SIZE_PT);
-    let shapes = preview_shapes(&project, &preview_text);
-
     div()
         .flex()
         .flex_col()
@@ -305,7 +304,7 @@ fn preview_shapes(project: &Project, text: &str) -> Vec<GlyphShape> {
     let mut chars = text.chars().peekable();
     while let Some(character) = chars.next() {
         if let Some(glyph) = match_ligature(project, &mut chars, character) {
-            result.push(shape_of(&glyph));
+            result.push(shape_of(glyph));
             continue;
         }
         if let Some(glyph) = project.glyph(character) {
@@ -316,11 +315,11 @@ fn preview_shapes(project: &Project, text: &str) -> Vec<GlyphShape> {
 }
 
 /// Подставляет лигатуру вместо последовательности символов, если она есть.
-fn match_ligature(
-    project: &Project,
+fn match_ligature<'a>(
+    project: &'a Project,
     chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
     first: char,
-) -> Option<Glyph> {
+) -> Option<&'a Glyph> {
     let mut best: Option<&Ligature> = None;
     for ligature in &project.ligatures {
         let Some((first_component, rest)) = ligature.components.split_first() else {
@@ -351,7 +350,7 @@ fn match_ligature(
     for _ in &ligature.components[1..] {
         chars.next();
     }
-    Some(ligature.glyph.clone())
+    Some(&ligature.glyph)
 }
 
 /// Контуры и ширина продвижения одного глифа.

@@ -19,13 +19,25 @@ pub fn render(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> im
     let language = state.read(cx).language;
     let sequence = state.read(cx).ligature_sequence.clone();
     let selected = state.read(cx).selected_ligature;
-    let (ligatures, units_per_em, ascender) = {
+    // Из лигатур берём только лёгкие данные списка и глиф выбранной лигатуры:
+    // копировать все лигатуры целиком не нужно.
+    let (summaries, selected_ligature, units_per_em, ascender) = {
         let snapshot = state.read(cx);
-        (
-            snapshot.project.ligatures.clone(),
-            snapshot.project.units_per_em,
-            snapshot.project.ascender,
-        )
+        let units_per_em = snapshot.project.units_per_em;
+        let ascender = snapshot.project.ascender;
+        let summaries: Vec<LigatureSummary> = snapshot
+            .project
+            .ligatures
+            .iter()
+            .map(|ligature| LigatureSummary {
+                name: ligature.name.clone(),
+                components: ligature.components.iter().collect(),
+            })
+            .collect();
+        let selected_ligature = selected
+            .and_then(|index| snapshot.project.ligatures.get(index))
+            .cloned();
+        (summaries, selected_ligature, units_per_em, ascender)
     };
 
     let sequence_placeholder = t(language, "ligature-sequence-placeholder");
@@ -42,7 +54,7 @@ pub fn render(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> im
         .gap_2()
         .p_2()
         .w_full()
-        .child(ligature_list(state, &ligatures, selected, language, theme))
+        .child(ligature_list(state, &summaries, selected, language, theme))
         .child(text_field(
             state,
             FieldSpec {
@@ -61,24 +73,31 @@ pub fn render(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> im
         ))
         .child(action_row(state, language, theme))
         .child(selected_glyph(
-            &ligatures,
-            selected,
+            selected_ligature.as_ref(),
             units_per_em,
             ascender,
             theme,
         ))
 }
 
+/// Лёгкие данные лигатуры для списка: имя и символы-компоненты.
+struct LigatureSummary {
+    /// Имя лигатуры.
+    name: String,
+    /// Символы, из которых собрана лигатура.
+    components: String,
+}
+
 /// Список лигатур проекта.
 fn ligature_list(
     state: &Entity<AppState>,
-    ligatures: &[Ligature],
+    summaries: &[LigatureSummary],
     selected: Option<usize>,
     language: fontlord_core::document::Language,
     theme: Theme,
 ) -> impl IntoElement {
     let mut list = div().flex().flex_col().gap_1().w_full();
-    if ligatures.is_empty() {
+    if summaries.is_empty() {
         return list.child(
             div()
                 .text_sm()
@@ -86,10 +105,9 @@ fn ligature_list(
                 .child(t(language, "ligature-empty")),
         );
     }
-    for (index, ligature) in ligatures.iter().enumerate() {
+    for (index, summary) in summaries.iter().enumerate() {
         let state = state.clone();
         let is_selected = selected == Some(index);
-        let components: String = ligature.components.iter().collect();
         list = list.child(
             div()
                 .id(SharedString::from(format!("ligature-{index}")))
@@ -115,8 +133,8 @@ fn ligature_list(
                     state.update(cx, |state, _| state.selected_ligature = Some(index));
                     window.refresh();
                 })
-                .child(ligature.name.clone())
-                .child(components),
+                .child(summary.name.clone())
+                .child(summary.components.clone()),
         );
     }
     list
@@ -201,13 +219,12 @@ fn action_button(
 
 /// Глиф выбранной лигатуры.
 fn selected_glyph(
-    ligatures: &[Ligature],
-    selected: Option<usize>,
+    ligature: Option<&Ligature>,
     units_per_em: u16,
     ascender: i16,
     theme: Theme,
 ) -> impl IntoElement {
-    let Some(ligature) = selected.and_then(|index| ligatures.get(index)) else {
+    let Some(ligature) = ligature else {
         return div();
     };
     div()

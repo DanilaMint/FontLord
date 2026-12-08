@@ -31,7 +31,7 @@ pub struct UnicodeBlock {
 impl UnicodeBlock {
     /// Первый печатный символ блока.
     pub fn first_char(&self) -> Option<char> {
-        block_symbols(self).first().copied()
+        block_symbols(self, 0).first().copied()
     }
 }
 
@@ -79,25 +79,164 @@ pub const UNICODE_BLOCKS: &[UnicodeBlock] = &[
     UnicodeBlock { name: "Supplementary Private Use Area-B", key: "supplementary-pua-b", start: 0x100000, end: 0x10FFFD },
 ];
 
-/// Число символов блока, показываемых в сетке выбора.
-const BLOCK_PAGE: usize = 128;
+/// Число символов на странице сетки выбора глифа.
+const PAGE_SIZE: usize = 32;
 
-/// Число печатных символов блока (без управляющих).
-fn block_symbols(block: &UnicodeBlock) -> Vec<char> {
-    let mut result = Vec::new();
-    for code in block.start..=block.end {
-        let Some(character) = char::from_u32(code) else {
-            continue;
-        };
-        if character.is_control() {
-            continue;
-        }
-        result.push(character);
-        if result.len() >= BLOCK_PAGE {
-            break;
+/// Число кодов-переводов строки (суррогатов) с кодом не больше `code`.
+fn surrogates_upto(code: u32) -> u32 {
+    if code >= 0xDFFF {
+        0x800
+    } else if code >= 0xD800 {
+        code - 0xD800 + 1
+    } else {
+        0
+    }
+}
+
+/// Число управляющих кодов с кодом не больше `code`.
+///
+/// Управляющие символы Unicode — это ровно диапазоны `U+0000..=U+001F` и
+/// `U+007F..=U+009F`.
+fn controls_upto(code: u32) -> u32 {
+    let mut count = 0;
+    if code >= 0x1F {
+        count += 0x20;
+    }
+    if code >= 0x9F {
+        count += 0x21;
+    } else if code >= 0x7F {
+        count += code - 0x7F + 1;
+    }
+    count
+}
+
+/// Число печатных символов с кодом не больше `code`.
+fn printable_upto(code: u32) -> u64 {
+    let total = code as u64 + 1;
+    total - surrogates_upto(code) as u64 - controls_upto(code) as u64
+}
+
+/// Число печатных символов в диапазоне кодов.
+fn printable_count(start: u32, end: u32) -> usize {
+    if start > end {
+        return 0;
+    }
+    let base = if start == 0 {
+        0
+    } else {
+        printable_upto(start - 1)
+    };
+    (printable_upto(end) - base) as usize
+}
+
+/// Код `index`-го печатного символа диапазона (нумерация с нуля).
+///
+/// Возвращает `None`, если символа с таким номером в диапазоне нет.
+fn nth_printable_code(start: u32, end: u32, index: usize) -> Option<u32> {
+    if start > end || index >= printable_count(start, end) {
+        return None;
+    }
+    let base = if start == 0 {
+        0
+    } else {
+        printable_upto(start - 1)
+    };
+    let target = base + index as u64 + 1;
+    // Ищем наименьший код, для которого накопленное число печатных символов
+    // достигает `target`: это и есть нужный символ.
+    let mut low = start;
+    let mut high = end;
+    while low < high {
+        let middle = low + (high - low) / 2;
+        if printable_upto(middle) >= target {
+            high = middle;
+        } else {
+            low = middle + 1;
         }
     }
-    result
+    char::from_u32(low).map(|_| low)
+}
+
+/// Свойства диапазона кодов, вычисляемые один раз и кэшируемые.
+#[derive(Clone, Copy)]
+struct RangeInfo {
+    /// Число печатных символов в диапазоне.
+    printable: usize,
+    /// Число страниц сетки.
+    pages: usize,
+}
+
+thread_local! {
+    /// Кэш свойств последнего запрошенного диапазона кодов.
+    ///
+    /// Ключ кэша — пара «начало, конец» диапазона; при смене диапазона
+    /// значения пересчитываются. Сам перебор кодов не выполняется: число
+    /// печатных символов считается аналитически (см. `printable_count`),
+    /// поэтому кэш — это O(1)-замена повторных вычислений, а не снимок
+    /// всего диапазона.
+    static RANGE_INFO: RefCell<Option<((u32, u32), RangeInfo)>> = const { RefCell::new(None) };
+}
+
+/// Свойства диапазона кодов: из кэша или пересчитанные.
+fn range_info(range: (u32, u32)) -> RangeInfo {
+    RANGE_INFO.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if let Some((key, info)) = *cache
+            && key == range
+        {
+            return info;
+        }
+        let printable = printable_count(range.0, range.1);
+        let info = RangeInfo {
+            printable,
+            pages: printable.div_ceil(PAGE_SIZE).max(1),
+        };
+        *cache = Some((range, info));
+        info
+    })
+}
+
+/// Печатные символы страницы диапазона кодов Unicode.
+fn range_symbols(range: (u32, u32), page: usize) -> Vec<char> {
+    let printable = range_info(range).printable;
+    let start_index = page * PAGE_SIZE;
+    if start_index >= printable {
+        return Vec::new();
+    }
+    let count = PAGE_SIZE.min(printable - start_index);
+    (0..count)
+        .filter_map(|offset| {
+            nth_printable_code(range.0, range.1, start_index + offset).and_then(char::from_u32)
+        })
+        .collect()
+}
+
+/// Число страниц диапазона кодов Unicode.
+fn range_pages(range: (u32, u32)) -> usize {
+    range_info(range).pages
+}
+
+/// Символы страницы блока Unicode (без управляющих).
+fn block_symbols(block: &UnicodeBlock, page: usize) -> Vec<char> {
+    let printable = printable_count(block.start, block.end);
+    let start_index = page * PAGE_SIZE;
+    if start_index >= printable {
+        return Vec::new();
+    }
+    let count = PAGE_SIZE.min(printable - start_index);
+    (0..count)
+        .filter_map(|offset| {
+            nth_printable_code(block.start, block.end, start_index + offset)
+                .and_then(char::from_u32)
+        })
+        .collect()
+}
+
+/// Число страниц блока Unicode.
+fn block_pages(block: &UnicodeBlock) -> usize {
+    printable_count(block.start, block.end)
+        .div_ceil(PAGE_SIZE)
+        .max(1)
 }
 
 /// Поля выбора диапазона кодов Unicode.
@@ -117,6 +256,45 @@ thread_local! {
     /// Поля диапазона: сам диапазон и страница хранятся в `AppState`, а текст
     /// полей и их фокус — здесь, так как в состоянии для них нет отдельных полей.
     static RANGE_INPUT: RefCell<RangeInput> = RefCell::new(RangeInput::default());
+}
+
+/// Постраничное состояние сетки символов блока.
+///
+/// В `AppState` для страницы блока нет отдельного поля (а `AppState` вне
+/// области правки этой панели), поэтому страница хранится здесь, в потоке
+/// интерфейса, вместе с индексом блока, к которому она относится.
+#[derive(Default)]
+struct BlockPageState {
+    /// Индекс блока, для которого задана страница.
+    block_index: Option<usize>,
+    /// Номер текущей страницы.
+    page: usize,
+}
+
+thread_local! {
+    /// Страница сетки символов выбранного блока.
+    static BLOCK_PAGE_STATE: RefCell<BlockPageState> = RefCell::new(BlockPageState::default());
+}
+
+/// Текущая страница сетки символов блока (при смене блока страница сбрасывается).
+fn block_page(block_index: usize) -> usize {
+    BLOCK_PAGE_STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        if state.block_index != Some(block_index) {
+            state.block_index = Some(block_index);
+            state.page = 0;
+        }
+        state.page
+    })
+}
+
+/// Задаёт страницу сетки символов блока.
+fn set_block_page(block_index: usize, page: usize) {
+    BLOCK_PAGE_STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        state.block_index = Some(block_index);
+        state.page = page;
+    });
 }
 
 /// Текст поля «от».
@@ -154,46 +332,6 @@ fn apply_range(state: &mut AppState) {
             state.glyph_range = None;
         }
     }
-}
-
-/// Символы страницы диапазона кодов Unicode.
-///
-/// Коды, не представимые в `char` (диапазон суррогатов), пропускаются.
-fn range_symbols(range: (u32, u32), page: usize) -> Vec<char> {
-    let mut result = Vec::new();
-    let mut skipped = 0usize;
-    for code in range.0..=range.1 {
-        let Some(character) = char::from_u32(code) else {
-            continue;
-        };
-        if character.is_control() {
-            continue;
-        }
-        if skipped < page * BLOCK_PAGE {
-            skipped += 1;
-            continue;
-        }
-        result.push(character);
-        if result.len() >= BLOCK_PAGE {
-            break;
-        }
-    }
-    result
-}
-
-/// Число страниц диапазона кодов Unicode.
-fn range_pages(range: (u32, u32)) -> usize {
-    let mut count = 0usize;
-    for code in range.0..=range.1 {
-        let Some(character) = char::from_u32(code) else {
-            continue;
-        };
-        if character.is_control() {
-            continue;
-        }
-        count += 1;
-    }
-    count.div_ceil(BLOCK_PAGE).max(1)
 }
 
 /// Локализованное название блока Unicode.
@@ -655,12 +793,17 @@ fn symbol_grid(
         let snapshot = state.read(cx);
         (snapshot.glyph_range, snapshot.glyph_range_page)
     };
-    let symbols = match range {
-        Some(range) => range_symbols(range, page),
-        None => UNICODE_BLOCKS
-            .get(block_index)
-            .map(block_symbols)
-            .unwrap_or_default(),
+    let (symbols, block_page_info) = match range {
+        Some(range) => (range_symbols(range, page), None),
+        None => {
+            let block = UNICODE_BLOCKS.get(block_index);
+            let current = block_page(block_index);
+            let symbols = block
+                .map(|block| block_symbols(block, current))
+                .unwrap_or_default();
+            let info = block.map(|block| (current, block_pages(block)));
+            (symbols, info)
+        }
     };
     let mut grid = div()
         .id(SharedString::from("glyph-symbols"))
@@ -676,5 +819,125 @@ fn symbol_grid(
     for symbol in symbols {
         grid = grid.child(symbol_chip(state, symbol, theme));
     }
-    grid
+    match block_page_info {
+        Some((current, pages)) => {
+            let actions = block_page_actions(state, block_index, current, pages, theme);
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .w_full()
+                .child(grid)
+                .child(actions)
+        }
+        None => div().flex().flex_col().gap_1().w_full().child(grid),
+    }
+}
+
+/// Кнопки постраничного перехода по символам блока.
+fn block_page_actions(
+    state: &Entity<AppState>,
+    block_index: usize,
+    page: usize,
+    pages: usize,
+    theme: Theme,
+) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_row()
+        .gap_1()
+        .w_full()
+        .child(range_button(
+            state,
+            "glyph-block-prev",
+            "◀".to_string(),
+            theme,
+            Box::new(move |_state: &mut AppState| {
+                let page = block_page(block_index).saturating_sub(1);
+                set_block_page(block_index, page);
+            }),
+        ))
+        .child(
+            div()
+                .flex()
+                .flex_1()
+                .justify_center()
+                .text_sm()
+                .text_color(theme.text_muted)
+                .child(format!("{} / {}", page + 1, pages)),
+        )
+        .child(range_button(
+            state,
+            "glyph-block-next",
+            "▶".to_string(),
+            theme,
+            Box::new(move |_state: &mut AppState| {
+                let page = block_page(block_index).saturating_add(1).min(pages - 1);
+                set_block_page(block_index, page);
+            }),
+        ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Печатные символы диапазона перебором — эталон для аналитического счёта.
+    fn brute_force_symbols(start: u32, end: u32) -> Vec<char> {
+        (start..=end)
+            .filter_map(char::from_u32)
+            .filter(|character| !character.is_control())
+            .collect()
+    }
+
+    #[test]
+    fn printable_count_matches_brute_force() {
+        for (start, end) in [
+            (0x0000, 0x001F),
+            (0x0000, 0x007F),
+            (0x0020, 0x007E),
+            (0x0041, 0x005A),
+            (0x0590, 0x0600),
+            (0xD7F0, 0xE010),
+            (0x10FF00, 0x10FFFF),
+            (0x0000, 0x10FFFF),
+        ] {
+            let expected = brute_force_symbols(start, end).len();
+            assert_eq!(
+                printable_count(start, end),
+                expected,
+                "диапазон {start:#06X}..={end:#06X}"
+            );
+        }
+    }
+
+    #[test]
+    fn nth_printable_code_matches_brute_force() {
+        for (start, end) in [(0x0000, 0x007F), (0x0400, 0x04FF), (0xFB00, 0xFBFF)] {
+            let symbols = brute_force_symbols(start, end);
+            for (index, character) in symbols.iter().enumerate() {
+                let code =
+                    nth_printable_code(start, end, index).expect("символ должен существовать");
+                assert_eq!(char::from_u32(code), Some(*character));
+            }
+            assert_eq!(nth_printable_code(start, end, symbols.len()), None);
+        }
+    }
+
+    #[test]
+    fn range_symbols_returns_page_of_range() {
+        let range = (0x0000, 0x10FFFF);
+        let symbols = brute_force_symbols(range.0, range.1);
+        let page = range_symbols(range, 3);
+        assert_eq!(page, symbols[3 * PAGE_SIZE..4 * PAGE_SIZE].to_vec());
+        assert_eq!(range_pages(range), symbols.len().div_ceil(PAGE_SIZE));
+    }
+
+    #[test]
+    fn block_symbols_returns_page_of_block() {
+        let block = UNICODE_BLOCKS[0];
+        let symbols = brute_force_symbols(block.start, block.end);
+        assert_eq!(block_symbols(&block, 0), symbols[..PAGE_SIZE].to_vec());
+        assert_eq!(block_pages(&block), symbols.len().div_ceil(PAGE_SIZE));
+    }
 }

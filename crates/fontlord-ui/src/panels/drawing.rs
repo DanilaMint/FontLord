@@ -80,9 +80,15 @@ fn render_guidelines_panel(state: &Entity<AppState>, cx: &mut App) -> impl IntoE
     let theme = Theme::new(state.read(cx).theme);
     let language = state.read(cx).language;
     let show = state.read(cx).show_guidelines;
-    let project = state.read(cx).project.clone();
-    let metrics =
-        FontMetrics::recommended(project.units_per_em, project.ascender, project.descender);
+    // Берём только метрики шрифта, без копирования глифов проекта.
+    let metrics = {
+        let snapshot = state.read(cx);
+        FontMetrics::recommended(
+            snapshot.project.units_per_em,
+            snapshot.project.ascender,
+            snapshot.project.descender,
+        )
+    };
 
     let toggle_state = state.clone();
     let toggle = div()
