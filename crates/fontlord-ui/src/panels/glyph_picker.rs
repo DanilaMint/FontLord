@@ -346,7 +346,10 @@ fn range_section(
             .from_focus
             .get_or_insert_with(|| cx.focus_handle())
             .clone();
-        let to_focus = input.to_focus.get_or_insert_with(|| cx.focus_handle()).clone();
+        let to_focus = input
+            .to_focus
+            .get_or_insert_with(|| cx.focus_handle())
+            .clone();
         (from_focus, to_focus)
     });
 

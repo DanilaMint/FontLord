@@ -109,7 +109,7 @@ fn click_on_element_selects_it(cx: &mut gpui::TestAppContext) {
     visual.simulate_mouse_move(end, MouseButton::Left, Modifiers::default());
     visual.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
 
-    set_tool(&state, Tool::Selection, &mut visual);
+    set_tool(&state, Tool::Cursor, &mut visual);
     let click = screen_of(&transform, Point::new(200.0, 200.0));
     visual.simulate_mouse_down(click, MouseButton::Left, Modifiers::default());
     visual.simulate_mouse_up(click, MouseButton::Left, Modifiers::default());

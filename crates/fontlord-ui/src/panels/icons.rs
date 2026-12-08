@@ -22,15 +22,42 @@ pub const ICON_SOURCES: &[(&str, &str)] = &[
         "mouse-pointer-2.svg",
         include_str!("../../../../assets/icons/mouse-pointer-2.svg"),
     ),
-    ("brush.svg", include_str!("../../../../assets/icons/brush.svg")),
-    ("eraser.svg", include_str!("../../../../assets/icons/eraser.svg")),
-    ("minus.svg", include_str!("../../../../assets/icons/minus.svg")),
-    ("circle.svg", include_str!("../../../../assets/icons/circle.svg")),
-    ("square.svg", include_str!("../../../../assets/icons/square.svg")),
-    ("triangle.svg", include_str!("../../../../assets/icons/triangle.svg")),
-    ("pen-tool.svg", include_str!("../../../../assets/icons/pen-tool.svg")),
-    ("zoom-in.svg", include_str!("../../../../assets/icons/zoom-in.svg")),
-    ("scan.svg", include_str!("../../../../assets/icons/scan.svg")),
+    (
+        "brush.svg",
+        include_str!("../../../../assets/icons/brush.svg"),
+    ),
+    (
+        "eraser.svg",
+        include_str!("../../../../assets/icons/eraser.svg"),
+    ),
+    (
+        "minus.svg",
+        include_str!("../../../../assets/icons/minus.svg"),
+    ),
+    (
+        "circle.svg",
+        include_str!("../../../../assets/icons/circle.svg"),
+    ),
+    (
+        "square.svg",
+        include_str!("../../../../assets/icons/square.svg"),
+    ),
+    (
+        "triangle.svg",
+        include_str!("../../../../assets/icons/triangle.svg"),
+    ),
+    (
+        "pen-tool.svg",
+        include_str!("../../../../assets/icons/pen-tool.svg"),
+    ),
+    (
+        "zoom-in.svg",
+        include_str!("../../../../assets/icons/zoom-in.svg"),
+    ),
+    (
+        "scan.svg",
+        include_str!("../../../../assets/icons/scan.svg"),
+    ),
 ];
 
 /// Имя подкаталога с пиктограммами внутри каталога конфигурации.
@@ -90,11 +117,7 @@ fn materialize() -> Option<PathBuf> {
 pub fn icon_path(name: &str) -> Option<PathBuf> {
     let dir = ensure_icons()?;
     let path = dir.join(name);
-    if path.is_file() {
-        Some(path)
-    } else {
-        None
-    }
+    if path.is_file() { Some(path) } else { None }
 }
 
 /// Может ли источник ресурсов отдать указанный файл.

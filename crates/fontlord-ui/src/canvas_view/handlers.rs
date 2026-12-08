@@ -6,14 +6,15 @@ use gpui::{
 };
 
 use fontlord_core::document::{ElementId, ElementKind};
-use fontlord_core::geometry::Point;
+use fontlord_core::editing::selection;
+use fontlord_core::geometry::{Path, Point};
 use fontlord_core::tools::Tool;
 use fontlord_core::tools::hittest::hit_test_element;
 
 use crate::state::AppState;
 
-use super::session::{self, CanvasAction};
-use super::tools_logic::{self, HIT_TOLERANCE, ViewTransform};
+use super::session::{self, CanvasAction, TransformOrigin};
+use super::tools_logic::{self, HIT_TOLERANCE, TransformFrame, ViewTransform};
 
 /// Экранная точка мыши в единицах шрифта.
 pub(super) fn font_point(
@@ -22,6 +23,15 @@ pub(super) fn font_point(
     window: &mut Window,
     cx: &mut App,
 ) -> Point {
+    view_transform(state, window, cx).to_font(screen)
+}
+
+/// Преобразование вида холста по текущему состоянию.
+pub(super) fn view_transform(
+    state: &Entity<AppState>,
+    window: &mut Window,
+    cx: &mut App,
+) -> ViewTransform {
     let (origin, width, height) =
         session::with_session(|session| session.bounds).unwrap_or_else(|| {
             let size = window.viewport_size();
@@ -32,8 +42,18 @@ pub(super) fn font_point(
             )
         });
     let state = state.read(cx);
-    let transform = ViewTransform::new(state.zoom, state.pan, origin, width, height);
-    transform.to_font(screen)
+    ViewTransform::new(state.zoom, state.pan, origin, width, height)
+}
+
+/// Рамка трансформации текущего выделения.
+pub(super) fn transform_frame(
+    state: &Entity<AppState>,
+    transform: &ViewTransform,
+    cx: &mut App,
+) -> Option<TransformFrame> {
+    let state = state.read(cx);
+    let glyph = state.current_glyph()?;
+    tools_logic::transform_frame(glyph, state.selection.ids(), transform)
 }
 
 /// Нажатие кнопки мыши.
@@ -57,15 +77,33 @@ pub(super) fn handle_mouse_down(
         MouseButton::Middle => {
             session::with_session(|session| session.action = CanvasAction::Pan { last: point });
         }
-        MouseButton::Left => handle_left_down(state, point, event.modifiers.shift, cx),
+        MouseButton::Left => {
+            handle_left_down(state, screen, point, event.modifiers.shift, window, cx)
+        }
+        MouseButton::Right => handle_right_down(state, screen, window, cx),
         _ => {}
     }
-    // Холст перерисовывается, чтобы показать «резиновую» фигуру и новый вид.
+    // Холст перерисовывается, чтобы показать «резиковую» фигуру и новый вид.
     cx.notify(state.entity_id());
 }
 
+/// Нажатие правой кнопки мыши — отдаление инструментом «Масштаб».
+fn handle_right_down(state: &Entity<AppState>, screen: Point, window: &mut Window, cx: &mut App) {
+    if state.read(cx).tool.active != Tool::Zoom {
+        return;
+    }
+    zoom_at(state, screen, 1.0 / tools_logic::ZOOM_STEP, window, cx);
+}
+
 /// Нажатие левой кнопки мыши — начало работы инструмента.
-fn handle_left_down(state: &Entity<AppState>, point: Point, shift: bool, cx: &mut App) {
+fn handle_left_down(
+    state: &Entity<AppState>,
+    screen: Point,
+    point: Point,
+    shift: bool,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let tool = state.read(cx).tool.active;
     match tool {
         Tool::Brush => {
@@ -75,13 +113,10 @@ fn handle_left_down(state: &Entity<AppState>, point: Point, shift: bool, cx: &mu
             });
         }
         Tool::Eraser => erase_at(state, point, cx),
-        Tool::Selection => {
-            select_at(state, point, shift, cx);
-            session::with_session(|session| {
-                session.action = CanvasAction::MoveSelection { last: point };
-            });
-        }
+        Tool::Cursor => cursor_left_down(state, point, shift, cx),
         Tool::Bezier => start_node_drag(state, point, cx),
+        Tool::Zoom => zoom_at(state, screen, tools_logic::ZOOM_STEP, window, cx),
+        Tool::Transform => transform_left_down(state, screen, point, window, cx),
         _ => {
             session::with_session(|session| {
                 session.action = CanvasAction::Draw {
@@ -93,6 +128,113 @@ fn handle_left_down(state: &Entity<AppState>, point: Point, shift: bool, cx: &mu
     }
 }
 
+/// Инструмент «Курсор»: по элементу — выделение и перетаскивание, по пустому
+/// месту — «резиковая» рамка.
+fn cursor_left_down(state: &Entity<AppState>, point: Point, shift: bool, cx: &mut App) {
+    let hit = state
+        .read(cx)
+        .current_glyph()
+        .and_then(|glyph| tools_logic::hit_element_at(&glyph.elements, point, HIT_TOLERANCE));
+    match hit {
+        Some(id) => {
+            state.update(cx, |state, _| {
+                if shift {
+                    state.selection.toggle(id);
+                } else {
+                    state.selection.select_only(id);
+                }
+            });
+            session::with_session(|session| {
+                session.action = CanvasAction::MoveSelection { last: point };
+            });
+        }
+        None => {
+            session::with_session(|session| {
+                session.action = CanvasAction::RubberBand {
+                    from: point,
+                    to: point,
+                };
+            });
+        }
+    }
+}
+
+/// Инструмент «Трансформация»: маркер рамки — масштабирование, кольцо вокруг
+/// рамки — поворот.
+fn transform_left_down(
+    state: &Entity<AppState>,
+    screen: Point,
+    point: Point,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let transform = view_transform(state, window, cx);
+    let Some(frame) = transform_frame(state, &transform, cx) else {
+        return;
+    };
+
+    if let Some(handle) =
+        tools_logic::hit_transform_handles(&frame.handles, screen, tools_logic::HANDLE_RADIUS)
+    {
+        let Some(original) = transform_origin(state, cx) else {
+            return;
+        };
+        let origin = tools_logic::handle_positions(frame.bounds)
+            .into_iter()
+            .find(|(candidate, _)| *candidate == handle)
+            .map(|(_, position)| position)
+            .unwrap_or(point);
+        let anchor = tools_logic::handle_anchor(frame.bounds, handle);
+        push_gesture_history(state, cx);
+        session::with_session(|session| {
+            session.action = CanvasAction::TransformScale {
+                handle,
+                anchor,
+                origin,
+                original,
+            };
+        });
+        return;
+    }
+
+    if tools_logic::near_frame_edge(frame.rect, screen, tools_logic::ROTATE_RING) {
+        let Some(original) = transform_origin(state, cx) else {
+            return;
+        };
+        let center = frame.bounds.center();
+        push_gesture_history(state, cx);
+        session::with_session(|session| {
+            session.action = CanvasAction::TransformRotate {
+                center,
+                original,
+                start_angle: tools_logic::cursor_angle(center, point),
+            };
+        });
+        return;
+    }
+
+    // Вне рамки выделение можно перетащить целиком.
+    session::with_session(|session| {
+        session.action = CanvasAction::MoveSelection { last: point };
+    });
+}
+
+/// Снимок выделенных элементов перед трансформацией.
+fn transform_origin(state: &Entity<AppState>, cx: &mut App) -> Option<TransformOrigin> {
+    let state = state.read(cx);
+    let glyph = state.current_glyph()?;
+    let paths: Vec<(ElementId, Path)> = glyph
+        .elements
+        .iter()
+        .filter(|element| state.selection.contains(element.id))
+        .map(|element| (element.id, element.path.clone()))
+        .collect();
+    if paths.is_empty() {
+        return None;
+    }
+    Some(TransformOrigin { paths })
+}
+
 /// Движение мыши: рисование, перемещение, панорамирование.
 pub(super) fn handle_mouse_move(
     state: &Entity<AppState>,
@@ -101,8 +243,9 @@ pub(super) fn handle_mouse_move(
     cx: &mut App,
 ) {
     let screen = Point::new(f32::from(event.position.x), f32::from(event.position.y));
+    session::set_last_mouse(screen);
     let point = font_point(state, screen, window, cx);
-    let action = session::with_session(|session| session.action);
+    let action = session::with_session(|session| session.action.clone());
 
     let pressed = event.pressed_button;
     match action {
@@ -150,9 +293,40 @@ pub(super) fn handle_mouse_move(
                 };
             });
         }
+        CanvasAction::RubberBand { from, .. } => {
+            session::with_session(|session| {
+                session.action = CanvasAction::RubberBand { from, to: point };
+            });
+        }
+        CanvasAction::TransformScale {
+            handle,
+            anchor,
+            origin,
+            original,
+        } => {
+            if pressed != Some(MouseButton::Left) {
+                return;
+            }
+            let ratios = tools_logic::scale_ratios(handle, anchor, origin, point);
+            apply_scale(state, &original, anchor, ratios, event.modifiers.shift, cx);
+        }
+        CanvasAction::TransformRotate {
+            center,
+            original,
+            start_angle,
+        } => {
+            if pressed != Some(MouseButton::Left) {
+                return;
+            }
+            let mut angle = tools_logic::cursor_angle(center, point) - start_angle;
+            if event.modifiers.shift {
+                angle = tools_logic::snap_angle(angle, tools_logic::ROTATE_STEP_DEG);
+            }
+            apply_rotation(state, &original, center, angle, cx);
+        }
         CanvasAction::Idle => continue_with_tool(state, event, point, cx),
     }
-    // Холст перерисовывается, чтобы показать «резиновую» фигуру и новый вид.
+    // Холст перерисовывается, чтобы показать «резиковую» фигуру и новый вид.
     cx.notify(state.entity_id());
 }
 
@@ -187,7 +361,7 @@ pub(super) fn handle_mouse_up(
         session::reset_action();
         return;
     }
-    let action = session::with_session(|session| session.action);
+    let action = session::with_session(|session| session.action.clone());
     let tool = state.read(cx).tool.active;
 
     match action {
@@ -198,6 +372,9 @@ pub(super) fn handle_mouse_up(
             }
         }
         CanvasAction::Idle if tool == Tool::Brush => finish_stroke(state, cx),
+        CanvasAction::RubberBand { from, to } => {
+            select_in_band(state, from, to, event.modifiers.shift, cx)
+        }
         _ => {}
     }
     session::reset_action();
@@ -205,42 +382,135 @@ pub(super) fn handle_mouse_up(
     cx.notify(state.entity_id());
 }
 
+/// Выделение элементов «резиковой» рамкой.
+fn select_in_band(state: &Entity<AppState>, from: Point, to: Point, shift: bool, cx: &mut App) {
+    let rect = tools_logic::rect_from_points(from, to);
+    let Some(ids) = state
+        .read(cx)
+        .current_glyph()
+        .map(|glyph| selection::select_in_rect(glyph, rect))
+    else {
+        return;
+    };
+    state.update(cx, |state, _| {
+        if !shift {
+            state.selection.clear();
+        }
+        for id in ids {
+            state.selection.add(id);
+        }
+    });
+}
+
 /// Завершение росчерка кисти: строим контур и добавляем элемент в глиф.
 fn finish_stroke(state: &Entity<AppState>, cx: &mut App) {
-    let (points, width, smoothing) = {
+    let (points, width, smoothing, optimization) = {
         let state = state.read(cx);
         (
             state.brush_points.clone(),
             state.tool.brush.width,
             state.tool.brush.smoothing,
+            state.optimization,
         )
     };
-    let path = tools_logic::stroke_to_path(&points, width, smoothing);
+    let path = tools_logic::stroke_to_path(&points, width, smoothing, optimization);
     state.update(cx, |state, _| {
         state.brush_points.clear();
         state.add_element(ElementKind::Brush, path);
     });
 }
 
-/// Выбор элемента под точкой; `shift` переключает элемент в выделении.
-fn select_at(state: &Entity<AppState>, point: Point, shift: bool, cx: &mut App) {
+/// Приближение или отдаление холста относительно точки курсора.
+fn zoom_at(
+    state: &Entity<AppState>,
+    screen: Point,
+    factor: f32,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let zoomed = {
+        let transform = view_transform(state, window, cx);
+        transform.zoomed_at(screen, factor)
+    };
     state.update(cx, |state, _| {
-        let hit = state
-            .current_glyph()
-            .and_then(|glyph| tools_logic::hit_element_at(&glyph.elements, point, HIT_TOLERANCE));
-        match hit {
-            Some(id) => {
-                if shift {
-                    state.selection.toggle(id);
-                } else {
-                    state.selection.select_only(id);
-                }
+        state.zoom = zoomed.zoom;
+        state.pan = zoomed.pan;
+    });
+}
+
+/// Масштабирование выделения маркером рамки.
+///
+/// Без Shift оси масштабируются независимо, с Shift — пропорционально, по
+/// большей из осей. Результат всегда считается от исходного состояния, поэтому
+/// смена режима посреди перетаскивания не искажает форму.
+fn apply_scale(
+    state: &Entity<AppState>,
+    original: &TransformOrigin,
+    anchor: Point,
+    ratios: Point,
+    shift: bool,
+    cx: &mut App,
+) {
+    let (factor_x, factor_y) = if shift {
+        let factor = tools_logic::proportional_ratio(ratios);
+        (factor, factor)
+    } else {
+        (ratios.x, ratios.y)
+    };
+    if (factor_x - 1.0).abs() < f32::EPSILON && (factor_y - 1.0).abs() < f32::EPSILON {
+        return;
+    }
+    state.update(cx, |app_state, _| {
+        restore_original(app_state, original);
+        let codepoint = app_state.current_glyph;
+        let glyph = app_state.project.glyph_mut_or_create(codepoint);
+        for element in &mut glyph.elements {
+            if let Some((_, path)) = original.paths.iter().find(|(id, _)| *id == element.id) {
+                element.path = path.clone();
+                tools_logic::scale_path_about_axes(&mut element.path, anchor, factor_x, factor_y);
             }
-            None => {
-                if !shift {
-                    state.selection.clear();
-                }
-            }
+        }
+    });
+}
+
+/// Поворот выделения вокруг центра рамки.
+fn apply_rotation(
+    state: &Entity<AppState>,
+    original: &TransformOrigin,
+    center: Point,
+    angle: f32,
+    cx: &mut App,
+) {
+    if angle.abs() < f32::EPSILON {
+        return;
+    }
+    state.update(cx, |app_state, _| {
+        restore_original(app_state, original);
+        let codepoint = app_state.current_glyph;
+        let glyph = app_state.project.glyph_mut_or_create(codepoint);
+        let ids: Vec<ElementId> = original.paths.iter().map(|(id, _)| *id).collect();
+        selection::rotate_elements(glyph, &ids, center, angle);
+    });
+}
+
+/// Возвращает выделенные элементы к состоянию до трансформации.
+fn restore_original(app_state: &mut AppState, original: &TransformOrigin) {
+    let codepoint = app_state.current_glyph;
+    let glyph = app_state.project.glyph_mut_or_create(codepoint);
+    for element in &mut glyph.elements {
+        if let Some((_, path)) = original.paths.iter().find(|(id, _)| *id == element.id) {
+            element.path = path.clone();
+        }
+    }
+}
+
+/// Запись состояния глифа в историю перед началом жеста трансформации.
+///
+/// Внутри жеста история не пополняется: один жест — одна запись.
+fn push_gesture_history(state: &Entity<AppState>, cx: &mut App) {
+    state.update(cx, |app_state, _| {
+        if let Some(before) = app_state.current_glyph().cloned() {
+            app_state.push_history(&before);
         }
     });
 }
@@ -349,19 +619,7 @@ pub(super) fn handle_scroll_wheel(
     }
     let factor = 1.1f32.powf(lines);
     let screen = Point::new(f32::from(event.position.x), f32::from(event.position.y));
-    let (origin, width, height) =
-        session::with_session(|session| session.bounds).unwrap_or_else(|| {
-            let size = window.viewport_size();
-            (
-                Point::new(0.0, 0.0),
-                f32::from(size.width),
-                f32::from(size.height),
-            )
-        });
-    let transform = {
-        let state = state.read(cx);
-        ViewTransform::new(state.zoom, state.pan, origin, width, height)
-    };
+    let transform = view_transform(state, window, cx);
     let zoomed = transform.zoomed_at(screen, factor);
     state.update(cx, |state, _| {
         state.zoom = zoomed.zoom;

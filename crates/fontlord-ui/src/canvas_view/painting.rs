@@ -8,7 +8,7 @@ use fontlord_core::metrics::{Guideline, GuidelineKind};
 
 use crate::theme::Theme;
 
-use super::tools_logic::{GRID_STEP, ViewTransform};
+use super::tools_logic::{GRID_STEP, TransformFrame, ViewTransform};
 
 /// Число точек, из которых строится круг опорной точки.
 const NODE_CIRCLE_POINTS: usize = 12;
@@ -26,9 +26,28 @@ const DASH_GAP: f32 = 4.0;
 const DASHED_ALPHA: f32 = 0.45;
 /// Прозрачность границ выносных элементов.
 const EXTENDER_ALPHA: f32 = 0.6;
+/// Толщина вертикальной направляющей начала символа в пикселях.
+const ORIGIN_GUIDE_THICKNESS: f32 = 1.5;
+/// Размер стороны маркера рамки трансформации в пикселях.
+const HANDLE_SIZE: f32 = 7.0;
+/// Толщина рамки трансформации в пикселях.
+const FRAME_THICKNESS: f32 = 1.0;
+/// Радиус пиктограммы собственного курсора в пикселях.
+const CUSTOM_CURSOR_RADIUS: f32 = 9.0;
+/// Толщина линий пиктограммы собственного курсора в пикселях.
+const CUSTOM_CURSOR_THICKNESS: f32 = 1.5;
 
 /// Точка на экране в пикселях.
 type ScreenPoint = gpui::Point<Pixels>;
+
+/// Собственная пиктограмма курсора, рисуемая на холсте.
+#[derive(Clone, Copy, Debug)]
+pub enum CustomCursor {
+    /// Пиктограмма поворота: дуга со стрелкой.
+    Rotate,
+    /// Пиктограмма ожидания: кольцо.
+    Busy,
+}
 
 /// Элемент глифа, подготовленный к отрисовке.
 #[derive(Clone, Debug)]
@@ -54,6 +73,12 @@ pub struct CanvasSnapshot {
     pub preview: Option<Path>,
     /// Направляющие линии шрифта.
     pub guidelines: Vec<Guideline>,
+    /// Рамка трансформации выделения.
+    pub frame: Option<TransformFrame>,
+    /// Углы «резиковой» рамки выделения в экранных координатах.
+    pub rubber_band: Option<(FontPoint, FontPoint)>,
+    /// Собственная пиктограмма курсора и её положение на экране.
+    pub custom_cursor: Option<(CustomCursor, FontPoint)>,
     /// Палитра оформления.
     pub theme: Theme,
 }
@@ -61,6 +86,7 @@ pub struct CanvasSnapshot {
 /// Рисует снимок холста в окне.
 pub fn paint_snapshot(window: &mut Window, snapshot: &CanvasSnapshot) {
     paint_grid(window, &snapshot.transform, snapshot.theme.border);
+    paint_origin_guide(window, &snapshot.transform, snapshot.theme.accent);
     paint_guidelines(
         window,
         &snapshot.guidelines,
@@ -80,6 +106,207 @@ pub fn paint_snapshot(window: &mut Window, snapshot: &CanvasSnapshot) {
     }
     for node in &snapshot.nodes {
         paint_node(window, node, &snapshot.transform, snapshot.theme.accent);
+    }
+    if let Some(frame) = &snapshot.frame {
+        paint_transform_frame(window, frame, snapshot.theme.accent);
+    }
+    if let Some((from, to)) = &snapshot.rubber_band {
+        paint_rubber_band(window, *from, *to, snapshot.theme.accent);
+    }
+    if let Some((kind, position)) = &snapshot.custom_cursor {
+        paint_custom_cursor(window, *kind, *position, snapshot.theme.accent);
+    }
+}
+
+/// Вертикальная направляющая начала символа (x = 0 единиц шрифта).
+fn paint_origin_guide(window: &mut Window, transform: &ViewTransform, color: Hsla) {
+    let x = transform.to_screen(FontPoint::new(0.0, 0.0)).x;
+    paint_rect(
+        window,
+        x,
+        transform.origin.y,
+        ORIGIN_GUIDE_THICKNESS,
+        transform.height,
+        color,
+    );
+}
+
+/// Рамка трансформации выделения с восемью маркерами.
+fn paint_transform_frame(window: &mut Window, frame: &TransformFrame, color: Hsla) {
+    let rect = frame.rect;
+    let width = rect.max.x - rect.min.x;
+    let height = rect.max.y - rect.min.y;
+    // Четыре стороны рамки.
+    paint_rect(
+        window,
+        rect.min.x,
+        rect.min.y,
+        width,
+        FRAME_THICKNESS,
+        color,
+    );
+    paint_rect(
+        window,
+        rect.min.x,
+        rect.max.y - FRAME_THICKNESS,
+        width,
+        FRAME_THICKNESS,
+        color,
+    );
+    paint_rect(
+        window,
+        rect.min.x,
+        rect.min.y,
+        FRAME_THICKNESS,
+        height,
+        color,
+    );
+    paint_rect(
+        window,
+        rect.max.x - FRAME_THICKNESS,
+        rect.min.y,
+        FRAME_THICKNESS,
+        height,
+        color,
+    );
+    for (_, point) in &frame.handles {
+        paint_rect(
+            window,
+            point.x - HANDLE_SIZE * 0.5,
+            point.y - HANDLE_SIZE * 0.5,
+            HANDLE_SIZE,
+            HANDLE_SIZE,
+            color,
+        );
+    }
+}
+
+/// Прямоугольник «резиковой» рамки выделения.
+fn paint_rubber_band(window: &mut Window, from: FontPoint, to: FontPoint, color: Hsla) {
+    let min_x = from.x.min(to.x);
+    let max_x = from.x.max(to.x);
+    let min_y = from.y.min(to.y);
+    let max_y = from.y.max(to.y);
+    paint_dashed_rect(window, min_x, min_y, max_x - min_x, max_y - min_y, color);
+}
+
+/// Собственная пиктограмма курсора: поворот или ожидание.
+fn paint_custom_cursor(window: &mut Window, kind: CustomCursor, position: FontPoint, color: Hsla) {
+    match kind {
+        CustomCursor::Rotate => paint_rotate_icon(window, position, color),
+        CustomCursor::Busy => paint_busy_icon(window, position, color),
+    }
+}
+
+/// Пиктограмма поворота: дуга со стрелкой.
+fn paint_rotate_icon(window: &mut Window, position: FontPoint, color: Hsla) {
+    let center = screen_point(position);
+    let radius = CUSTOM_CURSOR_RADIUS;
+    let start = -2.2f32;
+    let end = 1.4f32;
+    let steps = 16;
+    for index in 0..steps {
+        let from = start + (end - start) * index as f32 / steps as f32;
+        let to = start + (end - start) * (index + 1) as f32 / steps as f32;
+        let a = gpui::point(
+            px(f32::from(center.x) + from.cos() * radius),
+            px(f32::from(center.y) + from.sin() * radius),
+        );
+        let b = gpui::point(
+            px(f32::from(center.x) + to.cos() * radius),
+            px(f32::from(center.y) + to.sin() * radius),
+        );
+        paint_line(window, a, b, CUSTOM_CURSOR_THICKNESS, color);
+    }
+    // Стрелка на конце дуги.
+    let tip = gpui::point(
+        px(f32::from(center.x) + end.cos() * radius),
+        px(f32::from(center.y) + end.sin() * radius),
+    );
+    let side = gpui::point(
+        px(f32::from(center.x) + (end + 0.45).cos() * radius),
+        px(f32::from(center.y) + (end + 0.45).sin() * radius),
+    );
+    let back = gpui::point(
+        px(f32::from(center.x) + (end + 0.2).cos() * (radius - 4.0)),
+        px(f32::from(center.y) + (end + 0.2).sin() * (radius - 4.0)),
+    );
+    paint_triangle(window, tip, side, back, color);
+}
+
+/// Пиктограмма ожидания: кольцо.
+fn paint_busy_icon(window: &mut Window, position: FontPoint, color: Hsla) {
+    let center = screen_point(position);
+    let steps = 20;
+    for index in 0..steps {
+        let from = index as f32 / steps as f32 * std::f32::consts::TAU;
+        let to = (index + 1) as f32 / steps as f32 * std::f32::consts::TAU;
+        let a = gpui::point(
+            px(f32::from(center.x) + from.cos() * CUSTOM_CURSOR_RADIUS),
+            px(f32::from(center.y) + from.sin() * CUSTOM_CURSOR_RADIUS),
+        );
+        let b = gpui::point(
+            px(f32::from(center.x) + to.cos() * CUSTOM_CURSOR_RADIUS),
+            px(f32::from(center.y) + to.sin() * CUSTOM_CURSOR_RADIUS),
+        );
+        paint_line(window, a, b, CUSTOM_CURSOR_THICKNESS, color);
+    }
+}
+
+/// Отрезок на экране заданной толщины.
+fn paint_line(
+    window: &mut Window,
+    from: ScreenPoint,
+    to: ScreenPoint,
+    thickness: f32,
+    color: Hsla,
+) {
+    let dx = f32::from(to.x) - f32::from(from.x);
+    let dy = f32::from(to.y) - f32::from(from.y);
+    let length = dx.hypot(dy);
+    if length < f32::EPSILON {
+        return;
+    }
+    let nx = -dy / length * thickness * 0.5;
+    let ny = dx / length * thickness * 0.5;
+    let mut builder = gpui::PathBuilder::default();
+    builder.move_to(gpui::point(
+        px(f32::from(from.x) + nx),
+        px(f32::from(from.y) + ny),
+    ));
+    builder.line_to(gpui::point(
+        px(f32::from(to.x) + nx),
+        px(f32::from(to.y) + ny),
+    ));
+    builder.line_to(gpui::point(
+        px(f32::from(to.x) - nx),
+        px(f32::from(to.y) - ny),
+    ));
+    builder.line_to(gpui::point(
+        px(f32::from(from.x) - nx),
+        px(f32::from(from.y) - ny),
+    ));
+    builder.close();
+    if let Ok(path) = builder.build() {
+        window.paint_path(path, color);
+    }
+}
+
+/// Треугольник по трём точкам.
+fn paint_triangle(
+    window: &mut Window,
+    a: ScreenPoint,
+    b: ScreenPoint,
+    c: ScreenPoint,
+    color: Hsla,
+) {
+    let mut builder = gpui::PathBuilder::default();
+    builder.move_to(a);
+    builder.line_to(b);
+    builder.line_to(c);
+    builder.close();
+    if let Ok(path) = builder.build() {
+        window.paint_path(path, color);
     }
 }
 

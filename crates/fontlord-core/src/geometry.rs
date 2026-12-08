@@ -390,9 +390,7 @@ impl Path {
             contour.start = scale_point_about(contour.start, center, factor);
             for segment in &mut contour.segments {
                 *segment = match *segment {
-                    Segment::Line(to) => {
-                        Segment::Line(scale_point_about(to, center, factor))
-                    }
+                    Segment::Line(to) => Segment::Line(scale_point_about(to, center, factor)),
                     Segment::Quad(control, to) => Segment::Quad(
                         scale_point_about(control, center, factor),
                         scale_point_about(to, center, factor),
@@ -737,13 +735,14 @@ mod tests {
         let mut path = Path::new();
         let mut contour = Contour::new(Point::new(0.0, 0.0));
         contour.segments.push(Segment::Line(Point::new(10.0, 0.0)));
-        contour.segments.push(Segment::Quad(
-            Point::new(15.0, 5.0),
-            Point::new(10.0, 10.0),
-        ));
         contour
             .segments
-            .push(Segment::Cubic(Point::new(5.0, 12.0), Point::new(0.0, 12.0), Point::new(0.0, 0.0)));
+            .push(Segment::Quad(Point::new(15.0, 5.0), Point::new(10.0, 10.0)));
+        contour.segments.push(Segment::Cubic(
+            Point::new(5.0, 12.0),
+            Point::new(0.0, 12.0),
+            Point::new(0.0, 0.0),
+        ));
         path.contours.push(contour);
         path
     }

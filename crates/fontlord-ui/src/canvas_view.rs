@@ -4,6 +4,7 @@
 //! примитивами, стирать элементы, выделять и перемещать их, а также править
 //! опорные точки кривых.
 
+pub mod cursor;
 mod handlers;
 mod painting;
 mod session;
@@ -15,15 +16,16 @@ use gpui::{App, Bounds, Entity, IntoElement, MouseButton, Pixels, SharedString, 
 use fontlord_core::document::Project;
 use fontlord_core::geometry::{Path, Point};
 use fontlord_core::metrics::{FontMetrics, Guideline};
-use fontlord_core::tools::Tool;
+use fontlord_core::tools::{OptimizationMode, Tool};
 
 use crate::state::AppState;
 use crate::theme::Theme;
 
+use cursor::CursorContext;
 use handlers::{
     handle_key_down, handle_mouse_down, handle_mouse_move, handle_mouse_up, handle_scroll_wheel,
 };
-use painting::{CanvasSnapshot, ElementDraw};
+use painting::{CanvasSnapshot, CustomCursor, ElementDraw};
 use session::CanvasAction;
 use tools_logic::ViewTransform;
 
@@ -50,6 +52,7 @@ pub fn render_canvas(
         .id(SharedString::from(CANVAS_ELEMENT_ID))
         .size_full()
         .bg(theme.canvas_background)
+        .cursor(cursor_style(state, cx))
         .track_focus(&focus);
 
     element = element
@@ -58,6 +61,10 @@ pub fn render_canvas(
             move |event, window, cx| handle_mouse_down(&state, event, window, cx)
         })
         .on_mouse_down(MouseButton::Middle, {
+            let state = state.clone();
+            move |event, window, cx| handle_mouse_down(&state, event, window, cx)
+        })
+        .on_mouse_down(MouseButton::Right, {
             let state = state.clone();
             move |event, window, cx| handle_mouse_down(&state, event, window, cx)
         })
@@ -70,6 +77,10 @@ pub fn render_canvas(
             move |event, window, cx| handle_mouse_up(&state, event, window, cx)
         })
         .on_mouse_up(MouseButton::Middle, {
+            let state = state.clone();
+            move |event, window, cx| handle_mouse_up(&state, event, window, cx)
+        })
+        .on_mouse_up(MouseButton::Right, {
             let state = state.clone();
             move |event, window, cx| handle_mouse_up(&state, event, window, cx)
         })
@@ -96,7 +107,57 @@ pub fn render_canvas(
     )
 }
 
-/// Собирает данные кадра: элементы глифа, узлы и «резиновую» фигуру.
+/// Стиль курсора холста по текущему состоянию.
+fn cursor_style(state: &Entity<AppState>, cx: &mut App) -> gpui::CursorStyle {
+    cursor::cursor_for(&cursor_context(state, cx))
+}
+
+/// Контекст положения указателя относительно холста.
+fn cursor_context(state: &Entity<AppState>, cx: &mut App) -> CursorContext {
+    let state = state.read(cx);
+    let tool = state.tool.active;
+    let busy = state.busy;
+    let Some(cursor) = session::last_mouse() else {
+        return CursorContext {
+            tool,
+            busy,
+            ..CursorContext::default()
+        };
+    };
+
+    let (origin, width, height) =
+        session::with_session(|session| session.bounds).unwrap_or((Point::new(0.0, 0.0), 0.0, 0.0));
+    let transform = ViewTransform::new(state.zoom, state.pan, origin, width, height);
+    let font_point = transform.to_font(cursor);
+
+    let over_selected = state
+        .current_glyph()
+        .and_then(|glyph| {
+            tools_logic::hit_element_at(&glyph.elements, font_point, tools_logic::HIT_TOLERANCE)
+        })
+        .is_some_and(|id| state.selection.contains(id));
+
+    let frame = state
+        .current_glyph()
+        .and_then(|glyph| tools_logic::transform_frame(glyph, state.selection.ids(), &transform));
+
+    let over_handle = frame.as_ref().and_then(|frame| {
+        tools_logic::hit_transform_handles(&frame.handles, cursor, tools_logic::HANDLE_RADIUS)
+    });
+    let near_frame = frame.as_ref().is_some_and(|frame| {
+        tools_logic::near_frame_edge(frame.rect, cursor, tools_logic::ROTATE_RING)
+    });
+
+    CursorContext {
+        tool,
+        over_selected,
+        over_handle,
+        near_frame,
+        busy,
+    }
+}
+
+/// Собирает данные кадра: элементы глифа, узлы и «резиковую» фигуру.
 fn build_snapshot(
     state: &Entity<AppState>,
     bounds: Bounds<Pixels>,
@@ -130,8 +191,26 @@ fn build_snapshot(
         &state.brush_points,
         state.tool.brush.width,
         state.tool.brush.smoothing,
+        state.optimization,
     );
     let guidelines = guidelines_for(&state.project, state.show_guidelines);
+
+    let frame = if state.tool.active == Tool::Transform {
+        state.current_glyph().and_then(|glyph| {
+            tools_logic::transform_frame(glyph, state.selection.ids(), &transform)
+        })
+    } else {
+        None
+    };
+
+    let rubber_band = match session::with_session(|session| session.action.clone()) {
+        CanvasAction::RubberBand { from, to } => {
+            Some((transform.to_screen(from), transform.to_screen(to)))
+        }
+        _ => None,
+    };
+
+    let custom_cursor = custom_cursor(state, &frame);
 
     CanvasSnapshot {
         transform,
@@ -139,8 +218,35 @@ fn build_snapshot(
         nodes,
         preview,
         guidelines,
+        frame,
+        rubber_band,
+        custom_cursor,
         theme,
     }
+}
+
+/// Собственная пиктограмма курсора: поворот или ожидание.
+fn custom_cursor(
+    state: &AppState,
+    frame: &Option<tools_logic::TransformFrame>,
+) -> Option<(CustomCursor, Point)> {
+    let cursor = session::last_mouse()?;
+    if state.busy {
+        return Some((CustomCursor::Busy, cursor));
+    }
+    if state.tool.active != Tool::Transform {
+        return None;
+    }
+    let frame = frame.as_ref()?;
+    if tools_logic::hit_transform_handles(&frame.handles, cursor, tools_logic::HANDLE_RADIUS)
+        .is_some()
+    {
+        return None;
+    }
+    if tools_logic::near_frame_edge(frame.rect, cursor, tools_logic::ROTATE_RING) {
+        return Some((CustomCursor::Rotate, cursor));
+    }
+    None
 }
 
 /// Направляющие линии холста для проекта.
@@ -168,12 +274,23 @@ fn collect_nodes(
     tools_logic::contour_nodes(&selected.path)
 }
 
-/// «Резиновая» фигура: примитив в процессе рисования или предпросмотр кисти.
-fn build_preview(tool: Tool, brush_points: &[Point], width: f32, smoothing: u32) -> Option<Path> {
+/// «Резиковая» фигура: примитив в процессе рисования или предпросмотр кисти.
+fn build_preview(
+    tool: Tool,
+    brush_points: &[Point],
+    width: f32,
+    smoothing: u32,
+    optimization: OptimizationMode,
+) -> Option<Path> {
     if tool == Tool::Brush && !brush_points.is_empty() {
-        return Some(tools_logic::stroke_to_path(brush_points, width, smoothing));
+        return Some(tools_logic::stroke_to_path(
+            brush_points,
+            width,
+            smoothing,
+            optimization,
+        ));
     }
-    let action = session::with_session(|session| session.action);
+    let action = session::with_session(|session| session.action.clone());
     if let CanvasAction::Draw { from, to } = action {
         return tools_logic::shape_for(tool, from, to, width);
     }

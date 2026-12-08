@@ -198,11 +198,7 @@ pub fn build_menus(localizer: &Localizer) -> Vec<Menu> {
             MenuId::Export,
             localizer.t("menu-export"),
             vec![
-                MenuItem::new(
-                    localizer.t("export-all"),
-                    None,
-                    MenuAction::ExportAll,
-                ),
+                MenuItem::new(localizer.t("export-all"), None, MenuAction::ExportAll),
                 MenuItem::new(
                     localizer.t("export-truetype"),
                     None,
@@ -282,31 +278,28 @@ pub fn build_menus(localizer: &Localizer) -> Vec<Menu> {
                 ),
             ],
         ),
-        Menu::new(
-            MenuId::View,
-            localizer.t("menu-view"),
-            Vec::new(),
-        )
-        .with_submenus(vec![MenuSubmenu::new(
-            localizer.t("menu-view-theme"),
-            vec![
-                MenuItem::new(
-                    localizer.t("view-theme-dark"),
-                    None,
-                    MenuAction::SetTheme(ThemeKind::Dark),
-                ),
-                MenuItem::new(
-                    localizer.t("view-theme-light"),
-                    None,
-                    MenuAction::SetTheme(ThemeKind::Light),
-                ),
-                MenuItem::new(
-                    localizer.t("view-theme-system"),
-                    None,
-                    MenuAction::SetTheme(ThemeKind::System),
-                ),
-            ],
-        )]),
+        Menu::new(MenuId::View, localizer.t("menu-view"), Vec::new()).with_submenus(vec![
+            MenuSubmenu::new(
+                localizer.t("menu-view-theme"),
+                vec![
+                    MenuItem::new(
+                        localizer.t("view-theme-dark"),
+                        None,
+                        MenuAction::SetTheme(ThemeKind::Dark),
+                    ),
+                    MenuItem::new(
+                        localizer.t("view-theme-light"),
+                        None,
+                        MenuAction::SetTheme(ThemeKind::Light),
+                    ),
+                    MenuItem::new(
+                        localizer.t("view-theme-system"),
+                        None,
+                        MenuAction::SetTheme(ThemeKind::System),
+                    ),
+                ],
+            ),
+        ]),
         Menu::new(
             MenuId::Tools,
             localizer.t("menu-tools"),
@@ -363,12 +356,7 @@ pub fn build_menus(localizer: &Localizer) -> Vec<Menu> {
                 ),
             ],
         ),
-        Menu::new(
-            MenuId::Settings,
-            localizer.t("menu-settings"),
-            Vec::new(),
-        )
-        .with_submenus(vec![
+        Menu::new(MenuId::Settings, localizer.t("menu-settings"), Vec::new()).with_submenus(vec![
             MenuSubmenu::new(
                 localizer.t("menu-settings-language"),
                 vec![
@@ -639,7 +627,11 @@ mod tests {
                 assert!(!item.label.is_empty());
             }
             for submenu in menu.submenus {
-                assert!(!submenu.items.is_empty(), "подменю {} пустое", submenu.label);
+                assert!(
+                    !submenu.items.is_empty(),
+                    "подменю {} пустое",
+                    submenu.label
+                );
                 for item in submenu.items {
                     assert!(!item.label.is_empty());
                 }
@@ -660,7 +652,10 @@ mod tests {
             .iter()
             .find(|menu| menu.id == MenuId::Settings)
             .expect("меню «Настройки» есть");
-        assert!(!settings.submenus.is_empty(), "у меню «Настройки» есть подменю");
+        assert!(
+            !settings.submenus.is_empty(),
+            "у меню «Настройки» есть подменю"
+        );
     }
 
     #[test]

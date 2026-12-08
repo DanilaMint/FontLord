@@ -92,7 +92,8 @@ impl DockLayout {
                 continue;
             };
             let target = (position as isize + delta)
-                .clamp(0, panels.len().saturating_sub(1) as isize) as usize;
+                .clamp(0, panels.len().saturating_sub(1) as isize)
+                as usize;
             if target == position {
                 return;
             }

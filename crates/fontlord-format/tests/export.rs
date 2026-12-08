@@ -257,7 +257,11 @@ fn export_all_writes_every_format() {
 
     assert_eq!(results.len(), 5, "собираются все пять форматов");
     for result in &results {
-        assert!(result.error.is_none(), "ошибка экспорта: {:?}", result.error);
+        assert!(
+            result.error.is_none(),
+            "ошибка экспорта: {:?}",
+            result.error
+        );
         let path = result.path.as_ref().expect("путь к файлу");
         assert!(path.exists(), "файл {} не создан", path.display());
         let bytes = std::fs::read(path).expect("файл читается");
@@ -268,7 +272,10 @@ fn export_all_writes_every_format() {
     let mut extensions: Vec<String> = results
         .iter()
         .filter_map(|result| result.path.as_ref())
-        .filter_map(|path| path.extension().map(|ext| ext.to_string_lossy().into_owned()))
+        .filter_map(|path| {
+            path.extension()
+                .map(|ext| ext.to_string_lossy().into_owned())
+        })
         .collect();
     extensions.sort();
     assert_eq!(extensions, vec!["eot", "otf", "ttf", "woff", "woff2"]);

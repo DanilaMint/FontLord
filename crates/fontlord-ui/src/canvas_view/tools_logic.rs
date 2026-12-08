@@ -2,12 +2,14 @@
 //!
 //! Функции модуля не зависят от GPUI — их удобно тестировать без дисплея.
 
-use fontlord_core::document::{Element, ElementId};
-use fontlord_core::geometry::{Path, Point};
+use fontlord_core::document::{Element, ElementId, Glyph};
+use fontlord_core::editing::selection::selection_bounds;
+use fontlord_core::geometry::{Bounds, Path, Point, Segment};
 use fontlord_core::tools::brush::stroke_outline;
 use fontlord_core::tools::hittest::hit_test_element;
+use fontlord_core::tools::optimize::optimize_stroke_points;
 use fontlord_core::tools::shapes;
-use fontlord_core::tools::{Tool, smooth_points};
+use fontlord_core::tools::{OptimizationMode, Tool, smooth_points};
 
 /// Масштаб холста по умолчанию (пикселей на единицу шрифта).
 pub const DEFAULT_ZOOM: f32 = 0.4;
@@ -19,6 +21,18 @@ pub const MAX_ZOOM: f32 = 8.0;
 pub const GRID_STEP: f32 = 100.0;
 /// Допуск попадания по элементу и по узлу кривой (единицы шрифта).
 pub const HIT_TOLERANCE: f32 = 6.0;
+/// Коэффициент приближения инструмента «Масштаб».
+pub const ZOOM_STEP: f32 = 1.25;
+/// Радиус маркера рамки трансформации (пиксели).
+pub const HANDLE_RADIUS: f32 = 7.0;
+/// Ширина кольца вокруг рамки, где доступен поворот (пиксели).
+pub const ROTATE_RING: f32 = 12.0;
+/// Шаг поворота при нажатом Shift (градусы).
+pub const ROTATE_STEP_DEG: f32 = 7.5;
+/// Минимальный коэффициент масштабирования по одной оси.
+pub const MIN_SCALE_FACTOR: f32 = 0.01;
+/// Максимальный коэффициент масштабирования по одной оси.
+pub const MAX_SCALE_FACTOR: f32 = 100.0;
 
 /// Преобразование между экраном (пиксели, Y вниз) и единицами шрифта (Y вверх).
 ///
@@ -86,12 +100,21 @@ impl ViewTransform {
 }
 
 /// Замкнутый контур росчерка кисти по точкам ввода.
-pub fn stroke_to_path(points: &[Point], width: f32, smoothing: u32) -> Path {
+///
+/// `mode` задаёт режим оптимизации: он убирает лишние точки ломаной и
+/// сглаживает дрожание мыши, из-за которого кривые получаются «плотными».
+pub fn stroke_to_path(
+    points: &[Point],
+    width: f32,
+    smoothing: u32,
+    mode: OptimizationMode,
+) -> Path {
     if points.is_empty() {
         return Path::new();
     }
     let smoothed = smooth_points(points, smoothing);
-    stroke_outline(&smoothed, width)
+    let optimized = optimize_stroke_points(&smoothed, mode, width);
+    stroke_outline(&optimized, width)
 }
 
 /// Путь примитива по инструменту; `None` для инструментов без примитива.
@@ -161,9 +184,390 @@ pub fn contour_nodes(path: &Path) -> Vec<Point> {
     }
 }
 
+/// Маркер рамки трансформации: четыре угла и середины сторон.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransformHandle {
+    /// Левый верхний угол.
+    TopLeft,
+    /// Середина верхней стороны.
+    Top,
+    /// Правый верхний угол.
+    TopRight,
+    /// Середина правой стороны.
+    Right,
+    /// Правый нижний угол.
+    BottomRight,
+    /// Середина нижней стороны.
+    Bottom,
+    /// Левый нижний угол.
+    BottomLeft,
+    /// Середина левой стороны.
+    Left,
+}
+
+impl TransformHandle {
+    /// Все маркеры рамки в порядке обхода.
+    pub const ALL: [TransformHandle; 8] = [
+        TransformHandle::TopLeft,
+        TransformHandle::Top,
+        TransformHandle::TopRight,
+        TransformHandle::Right,
+        TransformHandle::BottomRight,
+        TransformHandle::Bottom,
+        TransformHandle::BottomLeft,
+        TransformHandle::Left,
+    ];
+
+    /// Затрагивает ли маркер горизонтальное масштабирование.
+    pub fn affects_x(self) -> bool {
+        matches!(
+            self,
+            TransformHandle::TopLeft
+                | TransformHandle::TopRight
+                | TransformHandle::Right
+                | TransformHandle::BottomRight
+                | TransformHandle::BottomLeft
+                | TransformHandle::Left
+        )
+    }
+
+    /// Затрагивает ли маркер вертикальное масштабирование.
+    pub fn affects_y(self) -> bool {
+        matches!(
+            self,
+            TransformHandle::TopLeft
+                | TransformHandle::Top
+                | TransformHandle::TopRight
+                | TransformHandle::BottomRight
+                | TransformHandle::Bottom
+                | TransformHandle::BottomLeft
+        )
+    }
+}
+
+/// Положение маркеров рамки трансформации в единицах шрифта.
+///
+/// Углы и середины сторон располагаются по границам прямоугольника `bounds`.
+pub fn handle_positions(bounds: Bounds) -> [(TransformHandle, Point); 8] {
+    let min = bounds.min;
+    let max = bounds.max;
+    let mid_x = (min.x + max.x) * 0.5;
+    let mid_y = (min.y + max.y) * 0.5;
+    [
+        (TransformHandle::TopLeft, Point::new(min.x, max.y)),
+        (TransformHandle::Top, Point::new(mid_x, max.y)),
+        (TransformHandle::TopRight, Point::new(max.x, max.y)),
+        (TransformHandle::Right, Point::new(max.x, mid_y)),
+        (TransformHandle::BottomRight, Point::new(max.x, min.y)),
+        (TransformHandle::Bottom, Point::new(mid_x, min.y)),
+        (TransformHandle::BottomLeft, Point::new(min.x, min.y)),
+        (TransformHandle::Left, Point::new(min.x, mid_y)),
+    ]
+}
+
+/// Неподвижная точка отсчёта при перетаскивании маркера.
+///
+/// Для углов это противоположный угол, для середин сторон — середина
+/// противоположной стороны.
+pub fn handle_anchor(bounds: Bounds, handle: TransformHandle) -> Point {
+    let min = bounds.min;
+    let max = bounds.max;
+    let mid_x = (min.x + max.x) * 0.5;
+    let mid_y = (min.y + max.y) * 0.5;
+    match handle {
+        TransformHandle::TopLeft => Point::new(max.x, min.y),
+        TransformHandle::Top => Point::new(mid_x, min.y),
+        TransformHandle::TopRight => Point::new(min.x, min.y),
+        TransformHandle::Right => Point::new(min.x, mid_y),
+        TransformHandle::BottomRight => Point::new(min.x, max.y),
+        TransformHandle::Bottom => Point::new(mid_x, max.y),
+        TransformHandle::BottomLeft => Point::new(max.x, max.y),
+        TransformHandle::Left => Point::new(max.x, mid_y),
+    }
+}
+
+/// Коэффициенты масштабирования по осям при перетаскивании маркера.
+///
+/// `origin` — исходное положение маркера, `current` — текущая позиция
+/// указателя, `anchor` — неподвижная точка отсчёта. Оси, не затрагиваемые
+/// маркером, остаются с коэффициентом 1.
+pub fn scale_ratios(
+    handle: TransformHandle,
+    anchor: Point,
+    origin: Point,
+    current: Point,
+) -> Point {
+    let ratio = |start: f32, fixed: f32, now: f32| {
+        let span = start - fixed;
+        if span.abs() < f32::EPSILON {
+            1.0
+        } else {
+            ((now - fixed) / span).clamp(MIN_SCALE_FACTOR, MAX_SCALE_FACTOR)
+        }
+    };
+    let x = if handle.affects_x() {
+        ratio(origin.x, anchor.x, current.x)
+    } else {
+        1.0
+    };
+    let y = if handle.affects_y() {
+        ratio(origin.y, anchor.y, current.y)
+    } else {
+        1.0
+    };
+    Point::new(x, y)
+}
+
+/// Пропорциональный коэффициент по большей из осей.
+pub fn proportional_ratio(ratios: Point) -> f32 {
+    if ratios.x.abs() >= ratios.y.abs() {
+        ratios.x
+    } else {
+        ratios.y
+    }
+}
+
+/// Угол направления от центра к точке (в радианах).
+pub fn cursor_angle(center: Point, point: Point) -> f32 {
+    (point.y - center.y).atan2(point.x - center.x)
+}
+
+/// Округление угла поворота до кратного шагу (в радианах).
+pub fn snap_angle(angle: f32, step_deg: f32) -> f32 {
+    let step = step_deg.to_radians();
+    if step <= f32::EPSILON {
+        return angle;
+    }
+    (angle / step).round() * step
+}
+
+/// Масштабирование пути по осям относительно точки отсчёта.
+///
+/// Ядро умеет только равномерное масштабирование, поэтому независимое
+/// изменение ширины и высоты выполняется здесь: точки пути растягиваются по
+/// осям относительно точки отсчёта.
+pub fn scale_path_about_axes(path: &mut Path, anchor: Point, factor_x: f32, factor_y: f32) {
+    let map = |point: Point| {
+        Point::new(
+            anchor.x + (point.x - anchor.x) * factor_x,
+            anchor.y + (point.y - anchor.y) * factor_y,
+        )
+    };
+    for contour in &mut path.contours {
+        contour.start = map(contour.start);
+        for segment in &mut contour.segments {
+            *segment = match *segment {
+                Segment::Line(to) => Segment::Line(map(to)),
+                Segment::Quad(control, to) => Segment::Quad(map(control), map(to)),
+                Segment::Cubic(control_a, control_b, to) => {
+                    Segment::Cubic(map(control_a), map(control_b), map(to))
+                }
+            };
+        }
+    }
+}
+
+/// Рамка трансформации выделения в экранных координатах.
+#[derive(Clone, Debug)]
+pub struct TransformFrame {
+    /// Границы выделения в единицах шрифта.
+    pub bounds: Bounds,
+    /// Прямоугольник рамки на экране.
+    pub rect: Bounds,
+    /// Маркеры рамки в экранных координатах.
+    pub handles: Vec<(TransformHandle, Point)>,
+}
+
+/// Рамка трансформации по текущему выделению.
+///
+/// `None`, если выделение пусто или у выделенных элементов нет границ.
+pub fn transform_frame(
+    glyph: &Glyph,
+    ids: &[ElementId],
+    transform: &ViewTransform,
+) -> Option<TransformFrame> {
+    let bounds = selection_bounds(glyph, ids)?;
+    let rect = screen_bounds(bounds, transform);
+    let handles = handle_positions(bounds)
+        .into_iter()
+        .map(|(handle, point)| (handle, transform.to_screen(point)))
+        .collect();
+    Some(TransformFrame {
+        bounds,
+        rect,
+        handles,
+    })
+}
+
+/// Прямоугольник в экранных координатах по границам в единицах шрифта.
+pub fn screen_bounds(bounds: Bounds, transform: &ViewTransform) -> Bounds {
+    let first = transform.to_screen(bounds.min);
+    let second = transform.to_screen(bounds.max);
+    Bounds {
+        min: Point::new(first.x.min(second.x), first.y.min(second.y)),
+        max: Point::new(first.x.max(second.x), first.y.max(second.y)),
+    }
+}
+
+/// Маркер рамки под указателем.
+pub fn hit_transform_handles(
+    handles: &[(TransformHandle, Point)],
+    cursor: Point,
+    radius: f32,
+) -> Option<TransformHandle> {
+    handles
+        .iter()
+        .filter(|(_, point)| point.distance_to(cursor) <= radius)
+        .min_by(|(_, first), (_, second)| {
+            first
+                .distance_to(cursor)
+                .partial_cmp(&second.distance_to(cursor))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .map(|(handle, _)| *handle)
+}
+
+/// Находится ли указатель в кольце вокруг рамки (снаружи её).
+///
+/// Используется для включения режима поворота.
+pub fn near_frame_edge(rect: Bounds, cursor: Point, ring: f32) -> bool {
+    let dx = (rect.min.x - cursor.x).max(0.0).max(cursor.x - rect.max.x);
+    let dy = (rect.min.y - cursor.y).max(0.0).max(cursor.y - rect.max.y);
+    let distance = dx.hypot(dy);
+    distance > f32::EPSILON && distance <= ring
+}
+
+/// Прямоугольник выделения по двум точкам в единицах шрифта.
+pub fn rect_from_points(from: Point, to: Point) -> Bounds {
+    Bounds {
+        min: Point::new(from.x.min(to.x), from.y.min(to.y)),
+        max: Point::new(from.x.max(to.x), from.y.max(to.y)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Прямоугольник выделения для тестов рамки трансформации.
+    fn test_bounds() -> Bounds {
+        Bounds {
+            min: Point::new(0.0, 0.0),
+            max: Point::new(100.0, 50.0),
+        }
+    }
+
+    #[test]
+    fn handle_positions_cover_corners_and_midpoints() {
+        let positions = handle_positions(test_bounds());
+        assert_eq!(positions.len(), 8);
+        let corner = positions
+            .iter()
+            .find(|(handle, _)| *handle == TransformHandle::TopRight)
+            .map(|(_, point)| *point)
+            .expect("маркер есть");
+        assert_eq!(corner, Point::new(100.0, 50.0));
+        let middle = positions
+            .iter()
+            .find(|(handle, _)| *handle == TransformHandle::Top)
+            .map(|(_, point)| *point)
+            .expect("маркер есть");
+        assert_eq!(middle, Point::new(50.0, 50.0));
+    }
+
+    #[test]
+    fn handle_anchor_is_opposite_corner() {
+        let anchor = handle_anchor(test_bounds(), TransformHandle::TopLeft);
+        assert_eq!(anchor, Point::new(100.0, 0.0));
+        let anchor = handle_anchor(test_bounds(), TransformHandle::Right);
+        assert_eq!(anchor, Point::new(0.0, 25.0));
+    }
+
+    #[test]
+    fn scale_ratios_follow_pointer_on_both_axes() {
+        let bounds = test_bounds();
+        let handle = TransformHandle::TopRight;
+        let anchor = handle_anchor(bounds, handle);
+        let origin = Point::new(100.0, 50.0);
+        let ratios = scale_ratios(handle, anchor, origin, Point::new(200.0, 25.0));
+        assert!((ratios.x - 2.0).abs() < 1e-4);
+        assert!((ratios.y - 0.5).abs() < 1e-4);
+    }
+
+    #[test]
+    fn scale_ratios_keep_unaffected_axis_unchanged() {
+        let bounds = test_bounds();
+        let handle = TransformHandle::Right;
+        let anchor = handle_anchor(bounds, handle);
+        let origin = Point::new(100.0, 25.0);
+        let ratios = scale_ratios(handle, anchor, origin, Point::new(50.0, 90.0));
+        assert!((ratios.x - 0.5).abs() < 1e-4);
+        assert_eq!(ratios.y, 1.0);
+    }
+
+    #[test]
+    fn proportional_ratio_takes_larger_axis() {
+        let ratios = Point::new(2.0, 0.5);
+        assert!((proportional_ratio(ratios) - 2.0).abs() < 1e-4);
+        let ratios = Point::new(0.5, 3.0);
+        assert!((proportional_ratio(ratios) - 3.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn angle_is_measured_from_center() {
+        let center = Point::new(0.0, 0.0);
+        assert!(cursor_angle(center, Point::new(1.0, 0.0)).abs() < 1e-5);
+        assert!(
+            (cursor_angle(center, Point::new(0.0, 1.0)) - std::f32::consts::FRAC_PI_2).abs() < 1e-5
+        );
+    }
+
+    #[test]
+    fn snap_angle_rounds_to_step() {
+        let snapped = snap_angle(10.0, ROTATE_STEP_DEG);
+        let steps = snapped.to_degrees() / ROTATE_STEP_DEG;
+        assert!((steps - steps.round()).abs() < 1e-4);
+    }
+
+    #[test]
+    fn hit_transform_handles_finds_nearest_handle() {
+        let handles = handle_positions(test_bounds()).to_vec();
+        assert_eq!(
+            hit_transform_handles(&handles, Point::new(100.0, 50.0), 5.0),
+            Some(TransformHandle::TopRight)
+        );
+        assert_eq!(
+            hit_transform_handles(&handles, Point::new(500.0, 500.0), 5.0),
+            None
+        );
+    }
+
+    #[test]
+    fn near_frame_edge_detects_ring_outside_frame() {
+        let rect = Bounds {
+            min: Point::new(0.0, 0.0),
+            max: Point::new(100.0, 100.0),
+        };
+        assert!(near_frame_edge(rect, Point::new(105.0, 50.0), 12.0));
+        assert!(!near_frame_edge(rect, Point::new(130.0, 50.0), 12.0));
+        assert!(!near_frame_edge(rect, Point::new(50.0, 50.0), 12.0));
+    }
+
+    #[test]
+    fn rect_from_points_normalizes_corners() {
+        let rect = rect_from_points(Point::new(100.0, 50.0), Point::new(0.0, 0.0));
+        assert_eq!(rect.min, Point::new(0.0, 0.0));
+        assert_eq!(rect.max, Point::new(100.0, 50.0));
+    }
+
+    #[test]
+    fn axes_scale_changes_only_requested_dimension() {
+        let mut path = shapes::rectangle(Point::new(0.0, 0.0), Point::new(100.0, 100.0));
+        scale_path_about_axes(&mut path, Point::new(0.0, 0.0), 2.0, 1.0);
+        let bounds = path.bounds().expect("границы есть");
+        assert!((bounds.width() - 200.0).abs() < 1.0);
+        assert!((bounds.height() - 100.0).abs() < 1.0);
+    }
 
     #[test]
     fn screen_and_font_coordinates_are_inverse() {
@@ -225,14 +629,34 @@ mod tests {
             Point::new(50.0, 20.0),
             Point::new(100.0, 0.0),
         ];
-        let path = stroke_to_path(&points, 20.0, 1);
+        let path = stroke_to_path(&points, 20.0, 1, OptimizationMode::None);
         assert_eq!(path.contours.len(), 1);
         assert!(path.contours[0].closed);
     }
 
     #[test]
+    fn optimization_removes_extra_stroke_vertices() {
+        // Росчерок с дрожанием: без оптимизации контур повторяет каждую точку,
+        // агрессивный режим оставляет только существенные вершины.
+        let points: Vec<Point> = (0..40)
+            .map(|index| {
+                let t = index as f32;
+                Point::new(t * 10.0, (t * 0.5).sin() * 4.0)
+            })
+            .collect();
+        let raw = stroke_to_path(&points, 40.0, 0, OptimizationMode::None);
+        let optimized = stroke_to_path(&points, 40.0, 0, OptimizationMode::Aggressive);
+        assert!(
+            optimized.segment_count() < raw.segment_count(),
+            "оптимизация должна уменьшить число вершин: {} против {}",
+            optimized.segment_count(),
+            raw.segment_count()
+        );
+    }
+
+    #[test]
     fn empty_stroke_gives_empty_path() {
-        assert!(stroke_to_path(&[], 20.0, 1).is_empty());
+        assert!(stroke_to_path(&[], 20.0, 1, OptimizationMode::None).is_empty());
     }
 
     #[test]
@@ -262,7 +686,7 @@ mod tests {
         );
         assert!(
             shape_for(
-                Tool::Selection,
+                Tool::Cursor,
                 Point::new(0.0, 0.0),
                 Point::new(1.0, 1.0),
                 20.0

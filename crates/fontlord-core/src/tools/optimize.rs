@@ -117,13 +117,7 @@ pub fn simplify_polyline(points: &[Point], tolerance: f32) -> Vec<Point> {
 }
 
 /// Рекурсивное упрощение отрезка ломаной.
-fn simplify_range(
-    points: &[Point],
-    start: usize,
-    end: usize,
-    tolerance: f32,
-    keep: &mut [bool],
-) {
+fn simplify_range(points: &[Point], start: usize, end: usize, tolerance: f32, keep: &mut [bool]) {
     if end <= start + 1 {
         return;
     }
@@ -155,7 +149,11 @@ mod tests {
         (0..count)
             .map(|index| {
                 let t = index as f32;
-                let noise = if index % 2 == 0 { amplitude } else { -amplitude };
+                let noise = if index % 2 == 0 {
+                    amplitude
+                } else {
+                    -amplitude
+                };
                 Point::new(t * 10.0, noise)
             })
             .collect()

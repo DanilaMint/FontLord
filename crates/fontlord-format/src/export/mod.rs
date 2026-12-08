@@ -233,7 +233,11 @@ mod tests {
         let results = export_project_all_to_dir(&project, &dir);
         assert_eq!(results.len(), 5);
         for result in &results {
-            assert!(result.error.is_none(), "ошибка экспорта: {:?}", result.error);
+            assert!(
+                result.error.is_none(),
+                "ошибка экспорта: {:?}",
+                result.error
+            );
             let path = result.path.as_ref().expect("файл записан");
             assert!(path.exists(), "файл не создан: {path:?}");
             let _ = std::fs::remove_file(path);

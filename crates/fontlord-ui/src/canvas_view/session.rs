@@ -6,10 +6,22 @@
 use std::cell::RefCell;
 
 use fontlord_core::document::ElementId;
-use fontlord_core::geometry::Point;
+use fontlord_core::geometry::{Path, Point};
+
+use super::tools_logic::TransformHandle;
+
+/// Исходное состояние выделенных элементов перед трансформацией.
+///
+/// Хранится, чтобы жест можно было пересчитывать целиком: смена режима
+/// (Shift) посреди перетаскивания не искажает результат.
+#[derive(Clone, Debug)]
+pub struct TransformOrigin {
+    /// Пути выделенных элементов до трансформации.
+    pub paths: Vec<(ElementId, Path)>,
+}
 
 /// Действие, начатое мышью на холсте.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub enum CanvasAction {
     /// Ничего не происходит.
     Idle,
@@ -41,15 +53,44 @@ pub enum CanvasAction {
         /// Последняя позиция мыши в единицах шрифта.
         last: Point,
     },
+    /// «Резиковая» рамка выделения.
+    RubberBand {
+        /// Точка нажатия.
+        from: Point,
+        /// Текущая позиция мыши.
+        to: Point,
+    },
+    /// Масштабирование выделения маркером рамки трансформации.
+    TransformScale {
+        /// Перетаскиваемый маркер.
+        handle: TransformHandle,
+        /// Неподвижная точка отсчёта (противоположный угол или середина стороны).
+        anchor: Point,
+        /// Исходное положение маркера.
+        origin: Point,
+        /// Исходное состояние выделения.
+        original: TransformOrigin,
+    },
+    /// Поворот выделения вокруг центра рамки.
+    TransformRotate {
+        /// Центр вращения.
+        center: Point,
+        /// Исходное состояние выделения.
+        original: TransformOrigin,
+        /// Угол указателя в начале жеста.
+        start_angle: f32,
+    },
 }
 
 /// Состояние взаимодействия с холстом.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct CanvasSession {
     /// Текущее действие мыши.
     pub action: CanvasAction,
     /// Границы холста в окне: левый верхний угол и размер.
     pub bounds: Option<(Point, f32, f32)>,
+    /// Последняя позиция мыши в экранных координатах окна.
+    pub last_mouse: Option<Point>,
 }
 
 impl CanvasSession {
@@ -58,6 +99,7 @@ impl CanvasSession {
         Self {
             action: CanvasAction::Idle,
             bounds: None,
+            last_mouse: None,
         }
     }
 }
@@ -80,4 +122,14 @@ pub fn with_session<R>(action: impl FnOnce(&mut CanvasSession) -> R) -> R {
 /// Сбрасывает текущее действие мыши.
 pub fn reset_action() {
     with_session(|session| session.action = CanvasAction::Idle);
+}
+
+/// Запоминает последнюю позицию мыши в экранных координатах окна.
+pub fn set_last_mouse(point: Point) {
+    with_session(|session| session.last_mouse = Some(point));
+}
+
+/// Последняя позиция мыши в экранных координатах окна.
+pub fn last_mouse() -> Option<Point> {
+    with_session(|session| session.last_mouse)
 }

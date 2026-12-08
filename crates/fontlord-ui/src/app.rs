@@ -324,20 +324,20 @@ impl RootView {
         let project = self.state.read(cx).project.clone();
         // Сборка одного шрифта — это компиляция, а не экспорт всех форматов.
         let label = self.localizer.t("status-compiling");
-        self.run_background(cx, label, move || {
-            commands::export_to_file_plain(&project, format, &path)
-        }, |view, result, cx| {
-            match result {
+        self.run_background(
+            cx,
+            label,
+            move || commands::export_to_file_plain(&project, format, &path),
+            |view, result, cx| match result {
                 Ok(()) => view.close_menu(),
                 Err(error) => {
-                    let message = view.localizer.t_with_args(
-                        "error-export",
-                        &fluent_args(&[("error", error)]),
-                    );
+                    let message = view
+                        .localizer
+                        .t_with_args("error-export", &fluent_args(&[("error", error)]));
                     view.notify(cx, message);
                 }
-            }
-        });
+            },
+        );
     }
 
     /// Экспортирует проект во все форматы: сборка идёт в фоновом потоке.
@@ -347,31 +347,37 @@ impl RootView {
         };
         let project = self.state.read(cx).project.clone();
         let label = self.localizer.t("status-exporting");
-        self.run_background(cx, label, move || {
-            fontlord_format::export::export_project_all_to_dir(&project, &dir)
-        }, |view, results, cx| {
-            view.close_menu();
-            let saved = results.iter().filter(|result| result.error.is_none()).count();
-            let errors: Vec<String> = results
-                .iter()
-                .filter_map(|result| result.error.clone())
-                .collect();
-            if errors.is_empty() {
-                let message = view
-                    .localizer
-                    .t_with_args("export-done", &fluent_args(&[("count", saved.to_string())]));
-                view.notify(cx, message);
-            } else {
-                let message = view.localizer.t_with_args(
-                    "export-failed",
-                    &fluent_args(&[
-                        ("count", saved.to_string()),
-                        ("errors", errors.join("; ")),
-                    ]),
-                );
-                view.notify(cx, message);
-            }
-        });
+        self.run_background(
+            cx,
+            label,
+            move || fontlord_format::export::export_project_all_to_dir(&project, &dir),
+            |view, results, cx| {
+                view.close_menu();
+                let saved = results
+                    .iter()
+                    .filter(|result| result.error.is_none())
+                    .count();
+                let errors: Vec<String> = results
+                    .iter()
+                    .filter_map(|result| result.error.clone())
+                    .collect();
+                if errors.is_empty() {
+                    let message = view
+                        .localizer
+                        .t_with_args("export-done", &fluent_args(&[("count", saved.to_string())]));
+                    view.notify(cx, message);
+                } else {
+                    let message = view.localizer.t_with_args(
+                        "export-failed",
+                        &fluent_args(&[
+                            ("count", saved.to_string()),
+                            ("errors", errors.join("; ")),
+                        ]),
+                    );
+                    view.notify(cx, message);
+                }
+            },
+        );
     }
 
     /// Декомпилирует шрифт в проект: разбор идёт в фоновом потоке.
@@ -387,10 +393,11 @@ impl RootView {
             return;
         };
         let label = self.localizer.t("status-decompiling");
-        self.run_background(cx, label, move || {
-            commands::decompile_file_plain(&path, format)
-        }, |view, result, cx| {
-            match result {
+        self.run_background(
+            cx,
+            label,
+            move || commands::decompile_file_plain(&path, format),
+            |view, result, cx| match result {
                 Ok(project) => {
                     let loaded = cx.new(|_| AppState::new());
                     loaded.update(cx, |state, _| {
@@ -400,14 +407,13 @@ impl RootView {
                     view.close_menu();
                 }
                 Err(error) => {
-                    let message = view.localizer.t_with_args(
-                        "error-import-font",
-                        &fluent_args(&[("error", error)]),
-                    );
+                    let message = view
+                        .localizer
+                        .t_with_args("error-import-font", &fluent_args(&[("error", error)]));
                     view.notify(cx, message);
                 }
-            }
-        });
+            },
+        );
     }
 
     /// Запускает долгую операцию в фоновом потоке.
@@ -415,8 +421,13 @@ impl RootView {
     /// Пока операция идёт, приложение занято (`AppState::busy`), а статус-бар
     /// показывает локализованную подпись операции. Результат обрабатывается
     /// уже в главном потоке.
-    fn run_background<T, F, H>(&mut self, cx: &mut Context<Self>, label: String, operation: F, on_done: H)
-    where
+    fn run_background<T, F, H>(
+        &mut self,
+        cx: &mut Context<Self>,
+        label: String,
+        operation: F,
+        on_done: H,
+    ) where
         F: FnOnce() -> T + Send + 'static,
         T: Send + 'static,
         H: FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
@@ -999,11 +1010,7 @@ impl RootView {
             MENU_BAR_HEIGHT + PANEL_PADDING + PANEL_HEADER_HEIGHT + TAB_BAR_HEIGHT,
         );
         let width = (center_width - SPLITTER_WIDTH - 2.0 * PANEL_PADDING).max(100.0);
-        let height = (total_height
-            - origin.y
-            - PANEL_PADDING
-            - STATUS_BAR_HEIGHT)
-            .max(100.0);
+        let height = (total_height - origin.y - PANEL_PADDING - STATUS_BAR_HEIGHT).max(100.0);
         let cursor = Point::new(origin.x + width / 2.0, origin.y + height / 2.0);
 
         let transform = ViewTransform::new(zoom, pan, origin, width, height);
@@ -1063,10 +1070,7 @@ impl Render for RootView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let width = window.viewport_size().width;
         let total = f32::from(width);
-        self.viewport = (
-            total,
-            f32::from(window.viewport_size().height),
-        );
+        self.viewport = (total, f32::from(window.viewport_size().height));
 
         // Заголовок окна показывает имя текущего файла проекта.
         window.set_window_title(&format!("FontLord — {}", self.project_file_name(cx)));

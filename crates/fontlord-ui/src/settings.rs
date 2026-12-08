@@ -134,9 +134,8 @@ pub fn save_to(settings: &AppSettings, path: &Path) -> Result<(), String> {
     let Some(dir) = path.parent() else {
         return Err("неверный путь к файлу настроек".to_string());
     };
-    std::fs::create_dir_all(dir).map_err(|error| {
-        format!("не удалось создать каталог настроек: {error}")
-    })?;
+    std::fs::create_dir_all(dir)
+        .map_err(|error| format!("не удалось создать каталог настроек: {error}"))?;
 
     let json = serde_json::to_string_pretty(settings)
         .map_err(|error| format!("не удалось подготовить настройки: {error}"))?;
