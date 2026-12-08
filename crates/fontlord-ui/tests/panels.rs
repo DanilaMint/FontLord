@@ -107,6 +107,10 @@ fn typing_in_search_field_updates_state(cx: &mut TestAppContext) {
         .expect("поле поиска должно быть на экране");
     cx.simulate_click(bounds.center(), gpui::Modifiers::none());
     cx.run_until_parked();
+    // Обработчик ввода регистрируется при отрисовке сфокусированного поля.
+    cx.update(|window, cx| {
+        let _ = window.draw(cx);
+    });
     cx.simulate_input("0041");
     cx.run_until_parked();
 
@@ -133,6 +137,10 @@ fn typing_word_in_preview_field_updates_state(cx: &mut TestAppContext) {
         .expect("поле превью должно быть на экране");
     cx.simulate_click(bounds.center(), gpui::Modifiers::none());
     cx.run_until_parked();
+    // Обработчик ввода регистрируется при отрисовке сфокусированного поля.
+    cx.update(|window, cx| {
+        let _ = window.draw(cx);
+    });
     cx.simulate_input("Привет");
     cx.run_until_parked();
 
