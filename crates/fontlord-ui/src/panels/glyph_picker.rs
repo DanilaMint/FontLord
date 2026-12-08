@@ -295,11 +295,17 @@ pub fn render(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> im
     });
 
     div()
+        .id(SharedString::from("glyph-picker"))
+        .debug_selector(|| "glyph-picker".to_string())
         .flex()
         .flex_col()
         .gap_2()
         .p_2()
         .w_full()
+        // Панель прокручивается целиком: длинный список блоков и сетка символов
+        // не должны выталкивать или обрезать содержимое друг друга.
+        .flex_auto()
+        .overflow_y_scroll()
         .child(text_field(
             state,
             FieldSpec {
@@ -358,6 +364,7 @@ fn range_section(
         .flex_col()
         .gap_1()
         .w_full()
+        .flex_shrink_0()
         .child(
             div()
                 .flex()
@@ -517,6 +524,7 @@ fn symbol_chip(state: &Entity<AppState>, symbol: char, theme: Theme) -> impl Int
         .w(px(28.0))
         .h(px(28.0))
         .flex()
+        .flex_shrink_0()
         .items_center()
         .justify_center()
         .overflow_hidden()
@@ -563,6 +571,7 @@ fn block_selector(
         .text_sm()
         .text_color(theme.text)
         .cursor_pointer()
+        .flex_shrink_0()
         .overflow_hidden()
         .on_click(move |_, window, cx| {
             state.update(cx, |state, _| state.glyph_blocks_open = !blocks_open);
@@ -588,8 +597,11 @@ fn block_list(
         .debug_selector(|| "unicode-block-list".to_string())
         .flex()
         .flex_col()
+        .w_full()
         .max_h(px(180.0))
         .overflow_y_scroll()
+        // Список не сжимается по высоте: иначе строки с названиями схлопываются.
+        .flex_shrink_0()
         .rounded_sm()
         .border_1()
         .border_color(theme.border)
@@ -607,7 +619,9 @@ fn block_list(
                 .text_sm()
                 .text_color(if selected { theme.accent } else { theme.text })
                 .cursor_pointer()
-                .overflow_hidden()
+                // Строка сохраняет естественную высоту, название переносится по словам.
+                .flex_none()
+                .whitespace_normal()
                 .on_click(move |_, window, cx| {
                     state.update(cx, |state, _| {
                         state.glyph_block = index;
@@ -618,7 +632,13 @@ fn block_list(
                     });
                     window.refresh();
                 })
-                .child(block_label(language, block)),
+                .child(
+                    div()
+                        .id(SharedString::from(format!("block-label-{index}")))
+                        .debug_selector(move || format!("block-label-{index}"))
+                        .w_full()
+                        .child(block_label(language, block)),
+                ),
         );
     }
     list
@@ -649,8 +669,10 @@ fn symbol_grid(
         .flex_row()
         .flex_wrap()
         .gap_1()
+        .w_full()
         .max_h(px(220.0))
-        .overflow_y_scroll();
+        .overflow_y_scroll()
+        .flex_shrink_0();
     for symbol in symbols {
         grid = grid.child(symbol_chip(state, symbol, theme));
     }

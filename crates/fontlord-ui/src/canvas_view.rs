@@ -48,10 +48,7 @@ pub fn render_canvas(
             .clone()
     });
 
-    let mut element = div()
-        .id(SharedString::from(CANVAS_ELEMENT_ID))
-        .size_full()
-        .bg(theme.canvas_background)
+    let mut element = canvas_container(theme)
         .cursor(cursor_style(state, cx))
         .track_focus(&focus);
 
@@ -105,6 +102,19 @@ pub fn render_canvas(
         )
         .size_full(),
     )
+}
+
+/// Корневой контейнер холста.
+///
+/// Содержимое обрезается по границам элемента, поэтому отрисовка холста
+/// (например, вертикальная направляющая начала символа) не выходит
+/// за пределы холста на соседние панели.
+fn canvas_container(theme: Theme) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(SharedString::from(CANVAS_ELEMENT_ID))
+        .size_full()
+        .bg(theme.canvas_background)
+        .overflow_hidden()
 }
 
 /// Стиль курсора холста по текущему состоянию.
@@ -302,4 +312,20 @@ fn build_preview(
 /// Значение появляется после первой отрисовки холста; нужно для тестов и отладки.
 pub fn canvas_bounds() -> Option<(Point, f32, f32)> {
     session::with_session(|session| session.bounds)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fontlord_core::document::ThemeKind;
+    use gpui::Overflow;
+
+    /// Корневой элемент холста обрезает своё содержимое по своим границам.
+    #[gpui::test]
+    fn canvas_container_clips_content(_cx: &mut gpui::TestAppContext) {
+        let mut container = canvas_container(Theme::new(ThemeKind::Dark));
+        let overflow = container.style().overflow.clone();
+        assert_eq!(overflow.x, Some(Overflow::Hidden), "холст обрезан по X");
+        assert_eq!(overflow.y, Some(Overflow::Hidden), "холст обрезан по Y");
+    }
 }

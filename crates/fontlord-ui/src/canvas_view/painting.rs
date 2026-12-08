@@ -1,4 +1,4 @@
-//! Отрисовка холста: сетка, контуры глифа, узлы кривых и «резиновая» фигура.
+//! Отрисовка холста: направляющие, контуры глифа, узлы кривых и «резиновая» фигура.
 
 use gpui::{Bounds, Hsla, Pixels, Window, px};
 
@@ -8,7 +8,7 @@ use fontlord_core::metrics::{Guideline, GuidelineKind};
 
 use crate::theme::Theme;
 
-use super::tools_logic::{GRID_STEP, TransformFrame, ViewTransform};
+use super::tools_logic::{TransformFrame, ViewTransform};
 
 /// Число точек, из которых строится круг опорной точки.
 const NODE_CIRCLE_POINTS: usize = 12;
@@ -85,7 +85,6 @@ pub struct CanvasSnapshot {
 
 /// Рисует снимок холста в окне.
 pub fn paint_snapshot(window: &mut Window, snapshot: &CanvasSnapshot) {
-    paint_grid(window, &snapshot.transform, snapshot.theme.border);
     paint_origin_guide(window, &snapshot.transform, snapshot.theme.accent);
     paint_guidelines(
         window,
@@ -119,8 +118,17 @@ pub fn paint_snapshot(window: &mut Window, snapshot: &CanvasSnapshot) {
 }
 
 /// Вертикальная направляющая начала символа (x = 0 единиц шрифта).
+///
+/// Линия рисуется только в пределах холста: её положение и высота берутся
+/// из границ холста в `transform`.
 fn paint_origin_guide(window: &mut Window, transform: &ViewTransform, color: Hsla) {
     let x = transform.to_screen(FontPoint::new(0.0, 0.0)).x;
+    let left = transform.origin.x;
+    let right = transform.origin.x + transform.width;
+    // За пределами холста направляющая не рисуется.
+    if x < left || x > right {
+        return;
+    }
     paint_rect(
         window,
         x,
@@ -308,59 +316,6 @@ fn paint_triangle(
     if let Ok(path) = builder.build() {
         window.paint_path(path, color);
     }
-}
-
-/// Базовая сетка холста: линии каждые 100 единиц шрифта.
-fn paint_grid(window: &mut Window, transform: &ViewTransform, color: Hsla) {
-    let step = GRID_STEP * transform.zoom;
-    // Слишком мелкая сетка только засоряет холст.
-    if step < 6.0 {
-        return;
-    }
-
-    let top = transform.origin.y;
-    let bottom = transform.origin.y + transform.height;
-    let left = transform.origin.x;
-    let right = transform.origin.x + transform.width;
-
-    let first_x = grid_origin(transform.pan.x);
-    let mut index = 0;
-    loop {
-        let x = transform.origin.x
-            + (first_x - transform.pan.x + index as f32 * GRID_STEP) * transform.zoom;
-        index += 1;
-        if x > right {
-            break;
-        }
-        if x >= left {
-            paint_rect(window, x, top, 1.0, bottom - top, color);
-        }
-        if index > 512 {
-            break;
-        }
-    }
-
-    let first_y = grid_origin(transform.pan.y);
-    let mut index = 0;
-    loop {
-        let y = transform.origin.y + transform.height
-            - (first_y - transform.pan.y + index as f32 * GRID_STEP) * transform.zoom;
-        index += 1;
-        if y < top {
-            break;
-        }
-        if y <= bottom {
-            paint_rect(window, left, y, right - left, 1.0, color);
-        }
-        if index > 512 {
-            break;
-        }
-    }
-}
-
-/// Наименьшее кратное шага сетки, не превосходящее значения.
-fn grid_origin(value: f32) -> f32 {
-    (value / GRID_STEP).floor() * GRID_STEP
 }
 
 /// Заливка контуров глифа цветом.

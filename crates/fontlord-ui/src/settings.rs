@@ -5,6 +5,7 @@
 //! Файл записывается атомарно: сначала во временный файл, затем переименование,
 //! поэтому прерванная запись не портит прошлые настройки.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use fontlord_core::document::{Language, ThemeKind};
@@ -21,6 +22,11 @@ const CONFIG_DIR_NAME: &str = "fontlord";
 
 /// Имя файла настроек.
 const SETTINGS_FILE_NAME: &str = "settings.json";
+
+thread_local! {
+    /// Кэш выбранного каталога настроек: проверка записи выполняется один раз.
+    static CONFIG_DIR: RefCell<Option<Option<PathBuf>>> = const { RefCell::new(None) };
+}
 
 /// Настройки приложения, сохраняемые между сессиями.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -71,15 +77,23 @@ impl Default for AppSettings {
 impl AppSettings {
     /// Каталог с настройками приложения.
     ///
-    /// Выбирается первый доступный для записи каталог из списка:
-    /// `$XDG_CONFIG_HOME/fontlord`, `~/.config/fontlord`,
+    /// Выбирается первый каталог из списка, в который действительно можно
+    /// записать: `$XDG_CONFIG_HOME/fontlord`, `~/.config/fontlord`,
     /// `~/.local/share/fontlord`, а при их недоступности — временный каталог.
-    /// Каталог создаётся сразу: иначе нельзя проверить, что в него можно
-    /// записывать.
+    /// Проверка настоящей записи обязательна: каталог может существовать,
+    /// но быть смонтирован только для чтения.
     pub fn config_dir() -> Option<PathBuf> {
-        Self::config_dir_candidates()
-            .into_iter()
-            .find(|candidate| std::fs::create_dir_all(candidate).is_ok())
+        CONFIG_DIR.with(|cache| {
+            let mut cache = cache.borrow_mut();
+            if let Some(cached) = cache.as_ref() {
+                return cached.clone();
+            }
+            let prepared = Self::config_dir_candidates()
+                .into_iter()
+                .find(|candidate| Self::is_writable_dir(candidate));
+            *cache = Some(prepared.clone());
+            prepared
+        })
     }
 
     /// Возможные каталоги настроек в порядке предпочтения.
@@ -98,6 +112,25 @@ impl AppSettings {
         let user = std::env::var("USER").unwrap_or_else(|_| "user".to_string());
         candidates.push(std::env::temp_dir().join(format!("{CONFIG_DIR_NAME}-{user}")));
         candidates
+    }
+
+    /// Проверяет, что в каталог можно записать: он создаётся, если его нет,
+    /// и в него записывается пробный файл.
+    ///
+    /// Каталог может существовать и при этом быть смонтирован только для
+    /// чтения — одной проверки существования мало.
+    fn is_writable_dir(dir: &Path) -> bool {
+        if std::fs::create_dir_all(dir).is_err() {
+            return false;
+        }
+        let probe = dir.join(".fontlord-probe");
+        match std::fs::write(&probe, b"probe") {
+            Ok(()) => {
+                let _ = std::fs::remove_file(&probe);
+                true
+            }
+            Err(_) => false,
+        }
     }
 
     /// Путь к файлу настроек.

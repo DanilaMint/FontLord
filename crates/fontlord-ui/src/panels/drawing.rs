@@ -68,6 +68,8 @@ pub fn render(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> im
             div()
                 .flex_1()
                 .min_h(px(0.0))
+                // Содержимое холста не выходит за границы панели.
+                .overflow_hidden()
                 .child(crate::canvas_view::render_canvas(state, window, cx)),
         )
         .child(render_guidelines_panel(state, cx))

@@ -1,10 +1,11 @@
 //! Headless-тесты панелей интерфейса: отрисовка, выбор инструмента, поиск глифа.
 
+use fontlord_core::document::Language;
 use fontlord_ui::dock::PanelId;
-use fontlord_ui::panels::glyph_picker::{UNICODE_BLOCKS, find_block, search_symbol};
+use fontlord_ui::panels::glyph_picker::{UNICODE_BLOCKS, block_label, find_block, search_symbol};
 use fontlord_ui::state::AppState;
 use gpui::prelude::*;
-use gpui::{Context, Entity, IntoElement, Render, TestAppContext, VisualTestContext};
+use gpui::{Context, Entity, IntoElement, Render, TestAppContext, VisualTestContext, div, px};
 
 /// Корень тестового окна: отрисовывает одну панель.
 struct PanelView {
@@ -15,6 +16,32 @@ struct PanelView {
 impl Render for PanelView {
     fn render(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) -> impl IntoElement {
         fontlord_ui::panels::render_panel(self.panel, &self.state, window, cx)
+    }
+}
+
+/// Панель в узкой колонке — как в правом доке приложения.
+struct NarrowPanelView {
+    state: Entity<AppState>,
+    panel: PanelId,
+}
+
+/// Ширина правой колонки дока: панель выбора глифа помещается в неё целиком.
+const NARROW_WIDTH: f32 = 280.0;
+
+/// Высота панели выбора глифа в доке.
+const NARROW_HEIGHT: f32 = 420.0;
+
+impl Render for NarrowPanelView {
+    fn render(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .w(px(NARROW_WIDTH))
+            .h(px(NARROW_HEIGHT))
+            .child(fontlord_ui::panels::render_panel(
+                self.panel,
+                &self.state,
+                window,
+                cx,
+            ))
     }
 }
 
@@ -232,4 +259,124 @@ fn visual_context_is_available(cx: &mut TestAppContext) {
     );
     context.run_until_parked();
     assert!(context.debug_bounds("preview-text-field").is_some());
+}
+
+#[gpui::test]
+fn block_labels_are_localized(_cx: &mut TestAppContext) {
+    for language in [Language::English, Language::Russian] {
+        for block in UNICODE_BLOCKS {
+            let label = block_label(language, block);
+            assert!(
+                !label.trim().is_empty(),
+                "название блока {:?} пустое для {:?}",
+                block.key,
+                language
+            );
+            assert!(
+                !label.starts_with("unicode-block-"),
+                "для блока {:?} не найден перевод: {:?}",
+                block.key,
+                label
+            );
+        }
+    }
+}
+
+/// Селекторы первых строк раскрытого списка блоков.
+const ROW_SELECTORS: [&str; 3] = ["block-0", "block-1", "block-2"];
+
+/// Селекторы названий первых блоков в списке.
+const TITLE_SELECTORS: [&str; 3] = ["block-label-0", "block-label-1", "block-label-2"];
+
+#[gpui::test]
+fn opened_block_list_shows_row_titles(cx: &mut TestAppContext) {
+    let (_view, cx) = cx.add_window_view(|_, cx| {
+        let state = cx.new(|_| AppState::new());
+        PanelView {
+            state,
+            panel: PanelId::GlyphPicker,
+        }
+    });
+    cx.run_until_parked();
+
+    let bounds = cx
+        .debug_bounds("unicode-block")
+        .expect("кнопка выбора раздела должна быть на экране");
+    cx.simulate_click(bounds.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+
+    let list = cx
+        .debug_bounds("unicode-block-list")
+        .expect("список блоков должен появиться после раскрытия");
+    assert!(
+        f32::from(list.size.height) > 0.0,
+        "список блоков не должен иметь нулевую высоту"
+    );
+
+    for (&row_selector, &title_selector) in ROW_SELECTORS.iter().zip(TITLE_SELECTORS.iter()) {
+        let row = cx
+            .debug_bounds(row_selector)
+            .expect("строка блока должна быть в списке");
+        assert!(
+            f32::from(row.size.height) >= 12.0,
+            "строка {row_selector} схлопнулась: {:?}",
+            row.size
+        );
+        assert!(
+            f32::from(row.size.width) > 0.0,
+            "строка {row_selector} не должна иметь нулевую ширину"
+        );
+
+        let title = cx
+            .debug_bounds(title_selector)
+            .expect("название блока должно отображаться");
+        assert!(
+            f32::from(title.size.width) > 0.0 && f32::from(title.size.height) > 0.0,
+            "название {title_selector} не отображается: {:?}",
+            title.size
+        );
+    }
+}
+
+#[gpui::test]
+fn block_titles_fit_narrow_column(cx: &mut TestAppContext) {
+    let (_view, cx) = cx.add_window_view(|_, cx| {
+        let state = cx.new(|_| AppState::new());
+        NarrowPanelView {
+            state,
+            panel: PanelId::GlyphPicker,
+        }
+    });
+    cx.run_until_parked();
+
+    let bounds = cx
+        .debug_bounds("unicode-block")
+        .expect("кнопка выбора раздела должна быть на экране");
+    cx.simulate_click(bounds.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+
+    for (&row_selector, &title_selector) in ROW_SELECTORS.iter().zip(TITLE_SELECTORS.iter()) {
+        let row = cx
+            .debug_bounds(row_selector)
+            .expect("строка блока должна быть в списке");
+        assert!(
+            f32::from(row.size.height) >= 12.0,
+            "строка {row_selector} схлопнулась: {:?}",
+            row.size
+        );
+
+        let title = cx
+            .debug_bounds(title_selector)
+            .expect("название блока должно отображаться");
+        assert!(
+            f32::from(title.size.width) <= NARROW_WIDTH,
+            "название {title_selector} шире колонки: {:?}",
+            title.size
+        );
+        assert!(
+            f32::from(title.size.height) > 0.0,
+            "название {title_selector} не отображается: {:?}",
+            title.size
+        );
+    }
 }

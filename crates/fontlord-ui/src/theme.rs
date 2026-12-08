@@ -51,8 +51,8 @@ impl Theme {
             text: color(0xe6e6e6),
             text_muted: color(0x9a9a9a),
             accent: color(0x4c8bf5),
-            canvas_background: color(0xf5f5f2),
-            canvas_foreground: color(0x1a1a1a),
+            canvas_background: color(0x1a1a1c),
+            canvas_foreground: color(0xe6e6e6),
             hover: color(0x38383e),
             selected: color(0x2b3a52),
             panel_background: color(0x212124),
@@ -97,4 +97,37 @@ pub fn translucent(color: Rgba, alpha: f32) -> Hsla {
     let mut value: Hsla = color.into();
     value.a = alpha;
     value
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// В тёмной теме холст тёмный, а контуры на нём светлые.
+    #[test]
+    fn dark_theme_keeps_canvas_dark() {
+        let theme = Theme::new(ThemeKind::Dark);
+        assert!(
+            theme.canvas_background.l < 0.2,
+            "фон холста в тёмной теме тёмный"
+        );
+        assert!(
+            theme.canvas_foreground.l > 0.7,
+            "контуры в тёмной теме светлые"
+        );
+    }
+
+    /// В светлой теме холст остаётся светлым.
+    #[test]
+    fn light_theme_keeps_canvas_light() {
+        let theme = Theme::new(ThemeKind::Light);
+        assert!(
+            theme.canvas_background.l > 0.8,
+            "фон холста в светлой теме светлый"
+        );
+        assert!(
+            theme.canvas_foreground.l < 0.2,
+            "контуры в светлой теме тёмные"
+        );
+    }
 }
