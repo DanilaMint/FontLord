@@ -347,6 +347,14 @@ fn continue_with_tool(
     match tool {
         Tool::Brush => {
             state.update(cx, |state, _| state.brush_points.push(point));
+            // Периодически пишем статистику ввода: она показывает, с какой
+            // плотностью приходят точки мыши.
+            let count = state.read(cx).brush_points.len();
+            if count % 25 == 0 {
+                let points = state.read(cx).brush_points.clone();
+                let step = super::tools_logic::input_step(&points);
+                crate::log_debug!("ввод кисти: точек={count} шаг={step:.3} ед. шрифта");
+            }
         }
         Tool::Eraser => erase_at(state, point, cx),
         _ => {}
@@ -411,16 +419,17 @@ fn select_in_band(state: &Entity<AppState>, from: Point, to: Point, shift: bool,
 
 /// Завершение росчерка кисти: строим контур и добавляем элемент в глиф.
 fn finish_stroke(state: &Entity<AppState>, cx: &mut App) {
-    let (points, width, smoothing, optimization) = {
+    let (points, width, smoothing, optimization, pixel_size) = {
         let state = state.read(cx);
         (
             state.brush_points.clone(),
             state.tool.brush.width,
             state.tool.brush.smoothing,
             state.optimization,
+            tools_logic::pixel_size(state.zoom),
         )
     };
-    let path = tools_logic::stroke_to_path(&points, width, smoothing, optimization);
+    let path = tools_logic::stroke_to_path(&points, width, smoothing, optimization, pixel_size);
     state.update(cx, |state, _| {
         state.brush_points.clear();
         state.add_element(ElementKind::Brush, path);

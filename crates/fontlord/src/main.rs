@@ -11,6 +11,8 @@ const WINDOW_WIDTH: f32 = 1280.0;
 const WINDOW_HEIGHT: f32 = 800.0;
 
 fn main() {
+    // Отладочный журнал включается переменной окружения FONTLORD_LOG.
+    fontlord_ui::logging::init();
     // Источник ресурсов нужен, чтобы gpui отдавал SVG-иконки интерфейса.
     let application = Application::new().with_assets(fontlord_ui::panels::icons::FileAssetSource);
     application.run(|cx: &mut App| {

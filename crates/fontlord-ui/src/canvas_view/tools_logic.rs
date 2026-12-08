@@ -151,13 +151,48 @@ pub fn stroke_to_path(
     width: f32,
     smoothing: u32,
     mode: OptimizationMode,
+    pixel_size: f32,
 ) -> Path {
     if points.is_empty() {
         return Path::new();
     }
     let smoothed = smooth_points(points, smoothing);
-    let optimized = optimize_stroke_points(&smoothed, mode, width);
-    stroke_outline(&optimized, width)
+    let optimized = optimize_stroke_points(&smoothed, mode, width, pixel_size);
+    let path = stroke_outline(&optimized, width);
+    crate::log_debug!(
+        "росчерок: режим={mode:?} ширина={width} сглаживание={smoothing} \
+         точки: вход={} после сглаживания={} после оптимизации={} \
+         сегментов контура={}",
+        points.len(),
+        smoothed.len(),
+        optimized.len(),
+        path.segment_count()
+    );
+    path
+}
+
+/// Размер пикселя экрана в единицах шрифта.
+///
+/// Нужен оптимизатору: допуск упрощения задаётся в пикселях, потому что
+/// шум мыши приходит с разрешением экрана.
+pub fn pixel_size(zoom: f32) -> f32 {
+    1.0 / zoom.max(MIN_ZOOM)
+}
+
+/// Шаг точек ввода: медианное расстояние между соседними точками.
+///
+/// Показывает, с какой плотностью приходит мышь: от этого зависит, какой
+/// допуск упрощения имеет смысл.
+pub fn input_step(points: &[Point]) -> f32 {
+    if points.len() < 2 {
+        return 0.0;
+    }
+    let mut distances: Vec<f32> = points
+        .windows(2)
+        .map(|pair| pair[0].distance_to(pair[1]))
+        .collect();
+    distances.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    distances[distances.len() / 2]
 }
 
 /// Путь примитива по инструменту; `None` для инструментов без примитива.
@@ -672,9 +707,49 @@ mod tests {
             Point::new(50.0, 20.0),
             Point::new(100.0, 0.0),
         ];
-        let path = stroke_to_path(&points, 20.0, 1, OptimizationMode::None);
+        let path = stroke_to_path(&points, 20.0, 1, OptimizationMode::None, 2.5);
         assert_eq!(path.contours.len(), 1);
         assert!(path.contours[0].closed);
+    }
+
+    /// Мышь даёт точки примерно через 2.4 пикселя с шумом в доли пикселя.
+    fn mouse_scribble() -> Vec<Point> {
+        let pixel = 2.5;
+        (0..60)
+            .map(|index| {
+                let t = index as f32;
+                let noise = if index % 2 == 0 { 0.6 } else { -0.6 };
+                Point::new(t * pixel * 2.4, (t * 0.3).sin() * 6.0 + noise)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn optimizer_removes_pixel_level_jitter() {
+        // Шум мыши приходит с разрешением экрана: оптимизатор должен убирать
+        // большую часть таких точек, иначе контур выходит «гранёным».
+        let points = mouse_scribble();
+        let raw = stroke_to_path(&points, 40.0, 0, OptimizationMode::None, 2.5);
+        let optimized = stroke_to_path(&points, 40.0, 0, OptimizationMode::Balanced, 2.5);
+        assert!(
+            optimized.segment_count() * 2 < raw.segment_count(),
+            "оптимизатор должен убирать большую часть точек: {} против {}",
+            optimized.segment_count(),
+            raw.segment_count()
+        );
+    }
+
+    #[test]
+    fn aggressive_optimizer_removes_more_than_balanced() {
+        let points = mouse_scribble();
+        let balanced = stroke_to_path(&points, 40.0, 0, OptimizationMode::Balanced, 2.5);
+        let aggressive = stroke_to_path(&points, 40.0, 0, OptimizationMode::Aggressive, 2.5);
+        assert!(
+            aggressive.segment_count() <= balanced.segment_count(),
+            "агрессивный режим должен оставлять не больше точек: {} против {}",
+            aggressive.segment_count(),
+            balanced.segment_count()
+        );
     }
 
     #[test]
@@ -687,8 +762,8 @@ mod tests {
                 Point::new(t * 10.0, (t * 0.5).sin() * 4.0)
             })
             .collect();
-        let raw = stroke_to_path(&points, 40.0, 0, OptimizationMode::None);
-        let optimized = stroke_to_path(&points, 40.0, 0, OptimizationMode::Aggressive);
+        let raw = stroke_to_path(&points, 40.0, 0, OptimizationMode::None, 2.5);
+        let optimized = stroke_to_path(&points, 40.0, 0, OptimizationMode::Aggressive, 2.5);
         assert!(
             optimized.segment_count() < raw.segment_count(),
             "оптимизация должна уменьшить число вершин: {} против {}",
@@ -699,7 +774,7 @@ mod tests {
 
     #[test]
     fn empty_stroke_gives_empty_path() {
-        assert!(stroke_to_path(&[], 20.0, 1, OptimizationMode::None).is_empty());
+        assert!(stroke_to_path(&[], 20.0, 1, OptimizationMode::None, 2.5).is_empty());
     }
 
     #[test]

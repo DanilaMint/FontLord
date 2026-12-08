@@ -6,6 +6,7 @@ pub mod commands;
 pub mod dock;
 pub mod fill;
 pub mod l10n;
+pub mod logging;
 pub mod menu;
 pub mod panels;
 pub mod settings;

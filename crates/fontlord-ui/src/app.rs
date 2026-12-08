@@ -1071,8 +1071,12 @@ impl RootView {
     }
 }
 
+/// Счётчик кадров для отладочного журнала.
+static FRAME_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 impl Render for RootView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let frame_started = std::time::Instant::now();
         let width = window.viewport_size().width;
         let total = f32::from(width);
         self.viewport = (total, f32::from(window.viewport_size().height));
@@ -1090,6 +1094,18 @@ impl Render for RootView {
         }
 
         let theme = self.theme(cx);
+
+        {
+            // Время построения интерфейса: в журнал попадает каждый двадцатый
+            // кадр, чтобы не засорять файл.
+            let count = FRAME_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+            if count % 20 == 0 {
+                crate::log_debug!(
+                    "кадр №{count}: построение интерфейса {:?}",
+                    frame_started.elapsed()
+                );
+            }
+        }
 
         div()
             .relative()

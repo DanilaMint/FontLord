@@ -16,13 +16,20 @@ const BALANCED_WINDOW: usize = 3;
 /// Окно скользящего среднего для режима «Агрессивный».
 const AGGRESSIVE_WINDOW: usize = 5;
 
-/// Доля ширины кисти, допустимая как отклонение ломаной в режиме
-/// «Сбалансированный».
-const BALANCED_TOLERANCE: f32 = 0.015;
+/// Допуск отклонения ломаной в пикселях экрана для режима «Сбалансированный».
+///
+/// Допуск задаётся в пикселях, а не в единицах шрифта: шум мыши приходит
+/// с разрешения экрана, и точки, отличающиеся меньше пикселя, на картинке
+/// не видны. В единицах шрифта допуск получается слишком маленьким, и
+/// упрощение почти ничего не убирает.
+const BALANCED_TOLERANCE_PX: f32 = 1.5;
 
-/// Доля ширины кисти, допустимая как отклонение ломаной в режиме
-/// «Агрессивный».
-const AGGRESSIVE_TOLERANCE: f32 = 0.04;
+/// Допуск отклонения ломаной в пикселях экрана для режима «Агрессивный».
+const AGGRESSIVE_TOLERANCE_PX: f32 = 4.0;
+
+/// Предел допуска относительно ширины кисти: больше четверти ширины
+/// кисти упрощать нельзя — форма развалится.
+const MAX_TOLERANCE_SHARE: f32 = 0.25;
 
 /// Минимальная ширина кисти для расчёта допуска: у слишком узкой кисти
 /// допуск всё равно должен быть ненулевым.
@@ -53,13 +60,16 @@ const MAX_ARC_STEP: f32 = 0.52;
 /// Оптимизирует точки росчерка: сглаживает дрожание, упрощает ломаную и
 /// скругляет её углы.
 ///
-/// `brush_width` задаёт масштаб допуска и радиуса скругления: чем шире
-/// кисть, тем больше отклонение формы, которое допустимо. Режим «Нет»
-/// оставляет точки без изменений.
+/// `brush_width` задаёт масштаб радиуса скругления и предел допуска.
+///
+/// `pixel_size` — размер пикселя экрана в единицах шрифта: допуск
+/// упрощения задаётся в пикселях, ведь шум мыши приходит именно с таким
+/// разрешением. Режим «Нет» оставляет точки без изменений.
 pub fn optimize_stroke_points(
     points: &[Point],
     mode: OptimizationMode,
     brush_width: f32,
+    pixel_size: f32,
 ) -> Vec<Point> {
     let finite: Vec<Point> = points
         .iter()
@@ -68,7 +78,7 @@ pub fn optimize_stroke_points(
         .collect();
 
     let smoothed = smooth_jitter(&finite, mode);
-    let tolerance = tolerance_for(mode, brush_width);
+    let tolerance = tolerance_for(mode, brush_width, pixel_size);
     let simplified = if tolerance <= 0.0 {
         smoothed
     } else {
@@ -91,13 +101,19 @@ fn smoothing_window(mode: OptimizationMode) -> usize {
 }
 
 /// Допуск отклонения ломаной для режима оптимизации.
-fn tolerance_for(mode: OptimizationMode, brush_width: f32) -> f32 {
-    let share = match mode {
+///
+/// `pixel_size` — размер одного пикселя экрана в единицах шрифта: допуск
+/// задаётся в пикселях, потому что именно в таком масштабе приходит шум
+/// мыши. Допуск ограничен четвертью ширины кисти, чтобы упрощение не
+/// развалило форму.
+fn tolerance_for(mode: OptimizationMode, brush_width: f32, pixel_size: f32) -> f32 {
+    let pixels = match mode {
         OptimizationMode::None => 0.0,
-        OptimizationMode::Balanced => BALANCED_TOLERANCE,
-        OptimizationMode::Aggressive => AGGRESSIVE_TOLERANCE,
+        OptimizationMode::Balanced => BALANCED_TOLERANCE_PX,
+        OptimizationMode::Aggressive => AGGRESSIVE_TOLERANCE_PX,
     };
-    share * scaled_brush_width(brush_width)
+    let limit = MAX_TOLERANCE_SHARE * scaled_brush_width(brush_width);
+    (pixels * pixel_size).min(limit)
 }
 
 /// Радиус скругления углов ломаной для режима оптимизации.
@@ -276,6 +292,9 @@ fn wrap_angle(angle: f32) -> f32 {
 mod tests {
     use super::*;
 
+    /// Размер пикселя экрана в единицах шрифта (зум 0.4).
+    const PIXEL_SIZE: f32 = 2.5;
+
     /// Прямая линия с мелким шумом.
     fn noisy_line(count: usize, amplitude: f32) -> Vec<Point> {
         (0..count)
@@ -294,7 +313,7 @@ mod tests {
     #[test]
     fn mode_none_keeps_points_as_is() {
         let points = noisy_line(10, 3.0);
-        let result = optimize_stroke_points(&points, OptimizationMode::None, 40.0);
+        let result = optimize_stroke_points(&points, OptimizationMode::None, 40.0, PIXEL_SIZE);
         assert_eq!(result.len(), points.len());
     }
 
@@ -304,8 +323,10 @@ mod tests {
         // Упрощение проверяется отдельно от скругления: скругление добавляет
         // точки в местах поворотов, поэтому счётчик точек растёт.
         let smoothed = smooth_jitter(&points, OptimizationMode::Balanced);
-        let simplified =
-            simplify_polyline(&smoothed, tolerance_for(OptimizationMode::Balanced, 40.0));
+        let simplified = simplify_polyline(
+            &smoothed,
+            tolerance_for(OptimizationMode::Balanced, 40.0, PIXEL_SIZE),
+        );
         assert!(
             simplified.len() < points.len(),
             "упрощение должно убрать лишние точки: {} вместо {}",
@@ -317,8 +338,10 @@ mod tests {
     #[test]
     fn aggressive_mode_removes_more_points_than_balanced() {
         let points = noisy_line(40, 6.0);
-        let balanced = optimize_stroke_points(&points, OptimizationMode::Balanced, 40.0);
-        let aggressive = optimize_stroke_points(&points, OptimizationMode::Aggressive, 40.0);
+        let balanced =
+            optimize_stroke_points(&points, OptimizationMode::Balanced, 40.0, PIXEL_SIZE);
+        let aggressive =
+            optimize_stroke_points(&points, OptimizationMode::Aggressive, 40.0, PIXEL_SIZE);
         assert!(
             aggressive.len() <= balanced.len(),
             "агрессивный режим должен оставлять не больше точек"
@@ -328,7 +351,8 @@ mod tests {
     #[test]
     fn endpoints_are_always_kept() {
         let points = noisy_line(15, 4.0);
-        let result = optimize_stroke_points(&points, OptimizationMode::Aggressive, 40.0);
+        let result =
+            optimize_stroke_points(&points, OptimizationMode::Aggressive, 40.0, PIXEL_SIZE);
         assert_eq!(result.first().copied(), Some(points[0]));
         assert_eq!(result.last().copied(), Some(points[points.len() - 1]));
     }
@@ -365,7 +389,7 @@ mod tests {
             Point::new(f32::NAN, 1.0),
             Point::new(10.0, 0.0),
         ];
-        let result = optimize_stroke_points(&points, OptimizationMode::Balanced, 40.0);
+        let result = optimize_stroke_points(&points, OptimizationMode::Balanced, 40.0, PIXEL_SIZE);
         assert!(result.iter().all(|point| point.is_finite()));
         assert_eq!(result.len(), 2);
     }
@@ -426,7 +450,7 @@ mod tests {
     #[test]
     fn mode_none_keeps_sharp_corner() {
         let points = corner_polyline();
-        let result = optimize_stroke_points(&points, OptimizationMode::None, 40.0);
+        let result = optimize_stroke_points(&points, OptimizationMode::None, 40.0, PIXEL_SIZE);
         assert_eq!(result.len(), points.len());
         assert!(
             max_turn_angle(&result) > 1.5,
@@ -438,7 +462,7 @@ mod tests {
     #[test]
     fn balanced_mode_rounds_the_corner() {
         let points = corner_polyline();
-        let result = optimize_stroke_points(&points, OptimizationMode::Balanced, 40.0);
+        let result = optimize_stroke_points(&points, OptimizationMode::Balanced, 40.0, PIXEL_SIZE);
         assert!(
             result.len() > points.len(),
             "в точке поворота должны появиться точки"

@@ -161,6 +161,74 @@ impl PathCache {
     }
 }
 
+/// Кэш предпросмотра росчерка кисти.
+///
+/// Живой предпросмотр строится из всех точек росчерка, а сам росчерок
+/// меняется на каждом кадре. Без кэша контур перестраивался бы постоянно
+/// (поиск самопересечений и тесселяция — самая дорогая часть отрисовки),
+/// поэтому фигура пересобирается не чаще заданного интервала.
+#[derive(Clone, Debug, Default)]
+pub struct PreviewCache {
+    /// Число точек в последней собранной фигуре.
+    points: usize,
+    /// Параметры последней собранной фигуры.
+    params: Option<PreviewParams>,
+    /// Время последней сборки.
+    built_at: Option<std::time::Instant>,
+    /// Собранная фигура.
+    path: Option<Path>,
+}
+
+/// Параметры предпросмотра, при которых фигура собиралась в последний раз.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PreviewParams {
+    /// Режим оптимизации.
+    pub mode: fontlord_core::tools::OptimizationMode,
+    /// Ширина кисти.
+    pub width: f32,
+    /// Сглаживание ввода.
+    pub smoothing: u32,
+    /// Размер пикселя экрана в единицах шрифта.
+    pub pixel_size: f32,
+}
+
+impl PreviewCache {
+    /// Нужно ли пересобирать фигуру предпросмотра.
+    ///
+    /// Фигура пересобирается, если изменились параметры, изменилось число
+    /// точек или прошло достаточно времени с прошлой сборки.
+    pub fn needs_rebuild(
+        &self,
+        points: usize,
+        params: PreviewParams,
+        min_interval: std::time::Duration,
+    ) -> bool {
+        if self.params != Some(params) {
+            return true;
+        }
+        if points != self.points {
+            return true;
+        }
+        match self.built_at {
+            Some(built_at) => built_at.elapsed() >= min_interval,
+            None => true,
+        }
+    }
+
+    /// Запоминает собранную фигуру предпросмотра.
+    pub fn store(&mut self, points: usize, params: PreviewParams, path: Path) {
+        self.points = points;
+        self.params = Some(params);
+        self.built_at = Some(std::time::Instant::now());
+        self.path = Some(path);
+    }
+
+    /// Последняя собранная фигура.
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_ref()
+    }
+}
+
 /// Состояние взаимодействия с холстом.
 #[derive(Clone, Debug)]
 pub struct CanvasSession {
@@ -172,6 +240,8 @@ pub struct CanvasSession {
     pub last_mouse: Option<Point>,
     /// Кэш тесселированных экранных путей элементов глифа.
     pub path_cache: PathCache,
+    /// Кэш фигуры предпросмотра росчерка.
+    pub preview_cache: PreviewCache,
 }
 
 impl CanvasSession {
@@ -182,6 +252,7 @@ impl CanvasSession {
             bounds: None,
             last_mouse: None,
             path_cache: PathCache::default(),
+            preview_cache: PreviewCache::default(),
         }
     }
 }

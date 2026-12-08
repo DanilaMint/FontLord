@@ -34,6 +34,9 @@ use tools_logic::ViewTransform;
 /// Идентификатор элемента холста в дереве окна.
 const CANVAS_ELEMENT_ID: &str = "fontlord-canvas";
 
+/// Как часто пересобирается живой предпросмотр росчерка кисти.
+const PREVIEW_INTERVAL: std::time::Duration = std::time::Duration::from_millis(33);
+
 /// Отрисовка холста текущего глифа.
 pub fn render_canvas(
     state: &Entity<AppState>,
@@ -175,6 +178,23 @@ fn build_snapshot(
     bounds: Bounds<Pixels>,
     cx: &mut App,
 ) -> CanvasSnapshot {
+    let started = std::time::Instant::now();
+    let snapshot = build_snapshot_inner(state, bounds, cx);
+    crate::log_debug!(
+        "снимок холста: {:?} элементов={} за {:?}",
+        started.elapsed(),
+        snapshot.elements.len(),
+        snapshot.elements.len()
+    );
+    snapshot
+}
+
+/// Сборка данных кадра холста.
+fn build_snapshot_inner(
+    state: &Entity<AppState>,
+    bounds: Bounds<Pixels>,
+    cx: &mut App,
+) -> CanvasSnapshot {
     let (origin, width, height) = painting::canvas_bounds(bounds);
     session::with_session(|session| session.bounds = Some((origin, width, height)));
 
@@ -224,6 +244,7 @@ fn build_snapshot(
         state.tool.brush.width,
         state.tool.brush.smoothing,
         state.optimization,
+        tools_logic::pixel_size(state.zoom),
     );
     let guidelines = guidelines_for(&state.project, state.show_guidelines);
 
@@ -313,14 +334,36 @@ fn build_preview(
     width: f32,
     smoothing: u32,
     optimization: OptimizationMode,
+    pixel_size: f32,
 ) -> Option<Path> {
     if tool == Tool::Brush && !brush_points.is_empty() {
-        return Some(tools_logic::stroke_to_path(
-            brush_points,
+        let params = session::PreviewParams {
+            mode: optimization,
             width,
             smoothing,
-            optimization,
-        ));
+            pixel_size,
+        };
+        let needs_rebuild = session::with_session(|session| {
+            session
+                .preview_cache
+                .needs_rebuild(brush_points.len(), params, PREVIEW_INTERVAL)
+        });
+        if needs_rebuild {
+            let path = tools_logic::stroke_to_path(
+                brush_points,
+                width,
+                smoothing,
+                optimization,
+                pixel_size,
+            );
+            session::with_session(|session| {
+                session
+                    .preview_cache
+                    .store(brush_points.len(), params, path.clone());
+            });
+            return Some(path);
+        }
+        return session::with_session(|session| session.preview_cache.path().cloned());
     }
     let action = session::with_session(|session| session.action.clone());
     if let CanvasAction::Draw { from, to } = action {
