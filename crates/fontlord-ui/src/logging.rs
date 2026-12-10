@@ -1,8 +1,9 @@
 //! Отладочное логирование приложения.
 //!
 //! Включается переменной окружения `FONTLORD_LOG=<путь к файлу>`: сообщения
-//! пишутся в этот файл (по умолчанию — `/tmp/fontlord-debug.log`). Если
-//! переменная не задана, логирование выключено и ничего не стоит.
+//! пишутся в этот файл (по умолчанию — `fontlord-debug.log` во временном
+//! каталоге системы). Если переменная не задана, логирование выключено и
+//! ничего не стоит.
 
 use std::fmt::Arguments;
 use std::fs::{File, OpenOptions};
@@ -17,14 +18,26 @@ static SINK: OnceLock<Option<Mutex<File>>> = OnceLock::new();
 /// Время запуска: в каждое сообщение добавляется время с момента старта.
 static STARTED: OnceLock<Instant> = OnceLock::new();
 
-/// Путь к файлу журнала по умолчанию.
-const DEFAULT_LOG_PATH: &str = "/tmp/fontlord-debug.log";
+/// Имя файла журнала по умолчанию (во временном каталоге системы).
+const DEFAULT_LOG_FILE: &str = "fontlord-debug.log";
+
+/// Определяет путь к файлу журнала.
+///
+/// Значение из `FONTLORD_LOG` имеет приоритет; иначе берётся файл
+/// `fontlord-debug.log` во временном каталоге системы: на Linux это `/tmp`,
+/// на Windows — `%TEMP%`.
+fn resolve_log_path(env_value: Option<String>) -> std::path::PathBuf {
+    match env_value {
+        Some(path) => path.into(),
+        None => std::env::temp_dir().join(DEFAULT_LOG_FILE),
+    }
+}
 
 /// Инициализирует журнал: читает путь из `FONTLORD_LOG`.
 ///
 /// Вызывать достаточно один раз при старте приложения.
 pub fn init() {
-    let path = std::env::var("FONTLORD_LOG").unwrap_or_else(|_| DEFAULT_LOG_PATH.to_string());
+    let path = resolve_log_path(std::env::var("FONTLORD_LOG").ok());
     let file = OpenOptions::new()
         .create(true)
         .append(true)
@@ -68,4 +81,25 @@ macro_rules! log_debug {
             $crate::logging::write(format_args!($($arg)*));
         }
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Путь из `FONTLORD_LOG` используется без изменений.
+    #[test]
+    fn explicit_path_wins() {
+        let path = resolve_log_path(Some("/var/log/fontlord.log".to_string()));
+        assert_eq!(path, std::path::Path::new("/var/log/fontlord.log"));
+    }
+
+    /// Без переменной окружения журнал лежит во временном каталоге системы:
+    /// на Windows это `%TEMP%`, а не несуществующий `/tmp`.
+    #[test]
+    fn default_path_is_in_temp_dir() {
+        let path = resolve_log_path(None);
+        assert_eq!(path.file_name().unwrap(), DEFAULT_LOG_FILE);
+        assert_eq!(path.parent().unwrap(), std::env::temp_dir());
+    }
 }

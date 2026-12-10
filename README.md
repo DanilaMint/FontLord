@@ -129,9 +129,8 @@ vendor/            локальные патчи зависимостей
 ## Непрерывная интеграция
 
 `.github/workflows/ci.yml` запускает форматирование, Clippy и тесты на
-`ubuntu-latest` и `macos-latest`, а бенчмарки — в smoke-режиме
-(`cargo bench --workspace -- --test`) на Linux. Windows в матрицу не входит:
-gpui 0.2.2 поддерживает только Linux и macOS.
+`ubuntu-latest`, `windows-latest` и `macos-latest`, а бенчмарки — в smoke-режиме
+(`cargo bench --workspace -- --test`) на Linux.
 
 Версия компилятора зафиксирована в `rust-toolchain.toml` (1.100.0) и в CI
 используется та же версия: Clippy запускается с `-D warnings`, поэтому каждый

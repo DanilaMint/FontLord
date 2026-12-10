@@ -17,9 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # gpui 0.2.2 поддерживает только Linux и macOS (см. README крейта),
-        # поэтому Windows-нога в матрице не проверяется.
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
 
