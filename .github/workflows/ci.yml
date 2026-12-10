@@ -9,6 +9,9 @@ on:
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
+  # Cargo повторяет неудачные сетевые запросы сам; 10 попыток вместо
+  # стандартных трёх переживают кратковременный сбой DNS на раннере.
+  CARGO_NET_RETRY: 10
 
 jobs:
   check:
@@ -36,14 +39,28 @@ jobs:
         with:
           key: ${{ matrix.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 
+      - name: Скачать зависимости
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5; do
+            if cargo fetch --locked; then
+              echo "Зависимости скачаны с попытки $attempt"
+              exit 0
+            fi
+            echo "Попытка $attempt не удалась, повтор через 30 с" >&2
+            sleep 30
+          done
+          echo "Не удалось скачать зависимости после 5 попыток" >&2
+          exit 1
+
       - name: Форматирование
         run: cargo fmt --all --check
 
       - name: Clippy
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --offline --workspace --all-targets -- -D warnings
 
       - name: Тесты
-        run: cargo test --locked --workspace --no-fail-fast
+        run: cargo test --locked --offline --workspace --no-fail-fast
 
   bench:
     name: bench (smoke)
@@ -64,5 +81,19 @@ jobs:
         with:
           key: bench-cargo-${{ hashFiles('**/Cargo.lock') }}
 
+      - name: Скачать зависимости
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5; do
+            if cargo fetch --locked; then
+              echo "Зависимости скачаны с попытки $attempt"
+              exit 0
+            fi
+            echo "Попытка $attempt не удалась, повтор через 30 с" >&2
+            sleep 30
+          done
+          echo "Не удалось скачать зависимости после 5 попыток" >&2
+          exit 1
+
       - name: Бенчмарки в smoke-режиме
-        run: cargo bench --locked --workspace -- --test
+        run: cargo bench --locked --offline --workspace -- --test
