@@ -300,7 +300,7 @@ mod tests {
         (0..count)
             .map(|index| {
                 let t = index as f32;
-                let noise = if index % 2 == 0 {
+                let noise = if index.is_multiple_of(2) {
                     amplitude
                 } else {
                     -amplitude

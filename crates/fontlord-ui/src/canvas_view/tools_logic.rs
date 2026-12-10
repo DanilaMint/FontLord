@@ -715,10 +715,10 @@ mod tests {
     /// Мышь даёт точки примерно через 2.4 пикселя с шумом в доли пикселя.
     fn mouse_scribble() -> Vec<Point> {
         let pixel = 2.5;
-        (0..60)
+        (0..60usize)
             .map(|index| {
                 let t = index as f32;
-                let noise = if index % 2 == 0 { 0.6 } else { -0.6 };
+                let noise = if index.is_multiple_of(2) { 0.6 } else { -0.6 };
                 Point::new(t * pixel * 2.4, (t * 0.3).sin() * 6.0 + noise)
             })
             .collect()

@@ -129,8 +129,15 @@ vendor/            локальные патчи зависимостей
 ## Непрерывная интеграция
 
 `.github/workflows/ci.yml` запускает форматирование, Clippy и тесты на
-`ubuntu-latest`, `windows-latest` и `macos-latest`, а бенчмарки — в smoke-режиме
-(`cargo bench --workspace -- --test`) на Linux.
+`ubuntu-latest` и `macos-latest`, а бенчмарки — в smoke-режиме
+(`cargo bench --workspace -- --test`) на Linux. Windows в матрицу не входит:
+gpui 0.2.2 поддерживает только Linux и macOS.
+
+Версия компилятора зафиксирована в `rust-toolchain.toml` (1.100.0) и в CI
+используется та же версия: Clippy запускается с `-D warnings`, поэтому каждый
+новый релиз Rust добавляет новые линты и без фиксации версии сборка CI
+ломается без изменений в коде. Версия обновляется осознанно, вместе с
+правками новых линтов.
 
 ## Лицензия
 

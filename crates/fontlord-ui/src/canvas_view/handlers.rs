@@ -359,7 +359,7 @@ fn continue_with_tool(
             // Периодически пишем статистику ввода: она показывает, с какой
             // плотностью приходят точки мыши.
             let count = state.read(cx).brush_points.len();
-            if count % 5 == 0 {
+            if count.is_multiple_of(5) {
                 let points = state.read(cx).brush_points.clone();
                 let step = super::tools_logic::input_step(&points);
                 crate::log_debug!("ввод кисти: точек={count} шаг={step:.3} ед. шрифта");

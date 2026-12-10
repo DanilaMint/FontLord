@@ -341,7 +341,7 @@ impl GlyfBuilder {
 
     /// Выравнивает данные глифа по границе в четыре байта.
     fn pad(&mut self) {
-        while self.glyf.len() % 4 != 0 {
+        while !self.glyf.len().is_multiple_of(4) {
             self.glyf.push(0);
         }
     }

@@ -119,7 +119,7 @@ pub fn build_woff2(tables: &[Table], glyphs: &[(Vec<Point>, Bbox)], transformed:
     }
     file.extend_from_slice(&directory);
     file.extend_from_slice(&compressed);
-    while file.len() % 4 != 0 {
+    while !file.len().is_multiple_of(4) {
         file.push(0);
     }
     let length = file.len() as u32;

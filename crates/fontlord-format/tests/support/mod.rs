@@ -76,7 +76,7 @@ pub fn build_sfnt(tables: &[Table]) -> Vec<u8> {
     let mut offset = 12 + count * 16;
     for (tag, data) in &sorted {
         let mut padded = data.clone();
-        while padded.len() % 4 != 0 {
+        while !padded.len().is_multiple_of(4) {
             padded.push(0);
         }
         records.extend_from_slice(tag);
@@ -223,7 +223,7 @@ fn build_glyf(glyphs: &[(Vec<Point>, Bbox)]) -> (Vec<u8>, Vec<u8>) {
     let mut offsets = vec![0u32, 0u32];
     for (points, bbox) in glyphs {
         glyf.extend_from_slice(&encode_glyph(points, *bbox));
-        while glyf.len() % 4 != 0 {
+        while !glyf.len().is_multiple_of(4) {
             glyf.push(0);
         }
         offsets.push(glyf.len() as u32);
