@@ -1,0 +1,152 @@
+name: Release
+
+# Релиз создаётся при пуше тега вида v0.1.0. Тег должен указывать на
+# коммит с уже зелёным CI: workflow собирает релизные бинарники для Linux,
+# Windows и macOS и прикрепляет их к релизу.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  build:
+    name: build ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            label: linux
+          - os: windows-latest
+            label: windows
+          - os: macos-latest
+            label: macos
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Установить системные зависимости (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libfontconfig1
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.0
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.label }}-${{ hashFiles('**/Cargo.lock') }}
+
+      # Каждый раннер собирает нативно для своей платформы: целевая тройка
+      # берётся у rustc, поэтому артефакт всегда соответствует железу.
+      - name: Определить целевую платформу
+        id: target
+        shell: bash
+        run: |
+          host=$(rustc -vV | sed -n 's/^host: //p')
+          echo "target=$host" >> "$GITHUB_OUTPUT"
+          echo "arch=$(echo "$host" | cut -d- -f1)" >> "$GITHUB_OUTPUT"
+
+      # gpui генерирует биндинги к dispatch через bindgen, которому нужен
+      # libclang. На macOS-раннере он есть, но не всегда в стандартных
+      # путях, поэтому указываем его явно.
+      - name: Подготовить libclang (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          libclang=$(ls /Library/Developer/CommandLineTools/usr/lib/libclang.dylib 2>/dev/null || \
+                     ls /usr/local/opt/llvm/lib/libclang.dylib 2>/dev/null || \
+                     echo "")
+          if [ -n "$libclang" ]; then
+            echo "LIBCLANG_PATH=$libclang" >> "$GITHUB_ENV"
+          fi
+
+      # gpui в release-режиме компилирует HLSL-шейдеры через fxc.exe из
+      # Windows SDK. Путь к нему задаётся переменной GPUI_FXC_PATH; ищем
+      # любую установленную версию SDK, а не только 10.0.26100.0.
+      - name: Найти fxc.exe (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $sdk = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Directory -ErrorAction SilentlyContinue |
+                 Sort-Object Name -Descending |
+                 ForEach-Object { Join-Path $_.FullName "x64\fxc.exe" } |
+                 Where-Object { Test-Path $_ } |
+                 Select-Object -First 1
+          if (-not $sdk) {
+            $sdk = (where.exe fxc.exe 2>$null | Select-Object -First 1)
+          }
+          if (-not $sdk) {
+            throw "fxc.exe не найден: нужен Windows SDK для компиляции HLSL-шейдеров gpui"
+          }
+          "GPUI_FXC_PATH=$sdk" >> $env:GITHUB_ENV
+
+      - name: Собрать релизный бинарник
+        run: cargo build --locked --release --target ${{ steps.target.outputs.target }} -p fontlord
+
+      - name: Упаковать (Linux, macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          name="fontlord-${{ github.ref_name }}-${{ matrix.label }}-${{ steps.target.outputs.arch }}"
+          mkdir -p "dist/$name"
+          cp "target/${{ steps.target.outputs.target }}/release/fontlord" "dist/$name/"
+          cp LICENSE NOTICE THIRD_PARTY_LICENSES.md "dist/$name/"
+          cp -r licenses "dist/$name/"
+          tar -czf "$name.tar.gz" -C dist "$name"
+
+      - name: Упаковать (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $name = "fontlord-${{ github.ref_name }}-${{ matrix.label }}-${{ steps.target.outputs.arch }}"
+          $dir = "dist\$name"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Copy-Item "target\${{ steps.target.outputs.target }}\release\fontlord.exe" $dir
+          Copy-Item LICENSE, NOTICE, THIRD_PARTY_LICENSES.md $dir
+          Copy-Item -Recurse licenses $dir
+          Compress-Archive -Path "$dir\*" -DestinationPath "$name.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.label }}-${{ steps.target.outputs.arch }}
+          path: |
+            *.tar.gz
+            *.zip
+
+  release:
+    name: publish release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      # Текст релиза берётся из сообщения тега: его пишет автор релиза.
+      - name: Создать релиз на GitHub
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          git fetch --force --tags
+          git tag -l --format='%(contents)' "$TAG" > notes.md
+          if [ ! -s notes.md ]; then
+            gh release create "$TAG" dist/* --verify-tag --title "FontLord $TAG" --generate-notes
+          else
+            gh release create "$TAG" dist/* --verify-tag --title "FontLord $TAG" --notes-file notes.md
+          fi
