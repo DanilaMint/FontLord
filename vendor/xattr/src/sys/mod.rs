@@ -7,19 +7,23 @@ macro_rules! platforms {
 
             #[cfg(any($(target_os = $platform),*))]
             pub use self::$module::*;
-
-            #[cfg(any($(target_os = $platform),*))]
-            // Патч FontLord: начиная с libc 0.2.19x константа ENOATTR
-            // не публикуется для Linux-целей, хотя ядро Linux сообщает
-            // об отсутствии расширенного атрибута кодом ENODATA.
-            // Значение для macOS (93) взято из системных заголовков.
-            #[cfg(any(target_os = "android", target_os = "linux"))]
-            pub const ENOATTR: ::libc::c_int = ::libc::ENODATA;
-            #[cfg(target_os = "macos")]
-            pub const ENOATTR: ::libc::c_int = 93;
-            #[cfg(not(any(target_os = "android", target_os = "linux", target_os = "macos")))]
-            pub const ENOATTR: ::libc::c_int = 0;
         )*
+
+        // Патч FontLord: начиная с libc 0.2.19x константа ENOATTR
+        // не публикуется для Linux-целей, хотя ядро Linux сообщает
+        // об отсутствии расширенного атрибута кодом ENODATA.
+        //
+        // Константа объявляется один раз для всего модуля, а не внутри
+        // повторяющейся группы макроса: иначе на macOS (где в группе
+        // есть и linux, и macos) объявление продублировалось бы.
+        #[cfg(any(target_os = "android", target_os = "linux"))]
+        pub const ENOATTR: ::libc::c_int = ::libc::ENODATA;
+        #[cfg(any(
+            target_os = "macos",
+            target_os = "freebsd",
+            target_os = "netbsd"
+        ))]
+        pub const ENOATTR: ::libc::c_int = ::libc::ENOATTR;
 
         #[cfg(all(feature = "unsupported", not(any($($(target_os = $platform),*),*))))]
         #[cfg_attr(any($($(target_os = $platform),*),*), allow(dead_code))]

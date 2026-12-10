@@ -38,7 +38,9 @@ unused_dependencies = "allow"
 unused_workspace_dependencies = "allow"
 
 # Локальная копия xattr 0.2.3 с исправлением несовместимости с libc >= 0.2.19x:
-# крейт не публикует ENOATTR для Linux. Оригинал: MIT OR Apache-2.0,
+# крейт не публикует ENOATTR для Linux. Дополнительно константа ENOATTR
+# вынесена из повторяющейся группы макроса platforms!: иначе на macOS
+# объявление дублировалось и сборка падала с E0428. Оригинал: MIT OR Apache-2.0,
 # лицензии сохранены в vendor/xattr.
 #
 # Локальная копия zed-xim 0.4.0-zed: оригинал падал с `expect("Encoding Error")`
