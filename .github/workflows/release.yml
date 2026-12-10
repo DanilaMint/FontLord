@@ -1,12 +1,21 @@
 name: Release
 
-# Релиз создаётся при пуше тега вида v0.1.0. Тег должен указывать на
-# коммит с уже зелёным CI: workflow собирает релизные бинарники для Linux,
-# Windows и macOS и прикрепляет их к релизу.
+# Релиз создаётся при пуше тега вида v0.1.0 либо вручную (workflow_dispatch).
+# Тег должен указывать на коммит с уже зелёным CI: workflow собирает релизные
+# бинарники для Linux, Windows и macOS и прикрепляет их к релизу.
+#
+# Сборка платформ независима: падение одной из них не отменяет публикацию.
+# В текст релиза попадает перечень собранных платформ; не собранные
+# перечисляются отдельным разделом.
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Тег релиза, например v0.1.0'
+        required: true
 
 permissions:
   contents: write
@@ -31,7 +40,25 @@ jobs:
           - os: macos-latest
             label: macos
     steps:
+      # Тег, для которого собирается релиз: при ручном запуске он задаётся
+      # входным параметром, при пуше тега берётся из ref.
+      - name: Определить тег
+        id: release
+        shell: bash
+        env:
+          DISPATCH_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            tag="$DISPATCH_TAG"
+          else
+            tag="${{ github.ref_name }}"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.release.outputs.tag }}
+          fetch-depth: 0
 
       - name: Установить системные зависимости (Linux)
         if: runner.os == 'Linux'
@@ -71,8 +98,9 @@ jobs:
           fi
 
       # gpui в release-режиме компилирует HLSL-шейдеры через fxc.exe из
-      # Windows SDK. Путь к нему задаётся переменной GPUI_FXC_PATH; ищем
-      # любую установленную версию SDK, а не только 10.0.26100.0.
+      # Windows SDK (в debug-сборке этого шага нет, поэтому обычный CI его
+      # не проверяет). Путь к компилятору задаётся переменной GPUI_FXC_PATH;
+      # ищем любую установленную версию SDK, а не только 10.0.26100.0.
       - name: Найти fxc.exe (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -89,6 +117,7 @@ jobs:
             throw "fxc.exe не найден: нужен Windows SDK для компиляции HLSL-шейдеров gpui"
           }
           "GPUI_FXC_PATH=$sdk" >> $env:GITHUB_ENV
+          "Найден fxc.exe: $sdk"
 
       - name: Собрать релизный бинарник
         run: cargo build --locked --release --target ${{ steps.target.outputs.target }} -p fontlord
@@ -96,8 +125,10 @@ jobs:
       - name: Упаковать (Linux, macOS)
         if: runner.os != 'Windows'
         shell: bash
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
         run: |
-          name="fontlord-${{ github.ref_name }}-${{ matrix.label }}-${{ steps.target.outputs.arch }}"
+          name="fontlord-$TAG-${{ matrix.label }}-${{ steps.target.outputs.arch }}"
           mkdir -p "dist/$name"
           cp "target/${{ steps.target.outputs.target }}/release/fontlord" "dist/$name/"
           cp LICENSE NOTICE THIRD_PARTY_LICENSES.md "dist/$name/"
@@ -107,8 +138,10 @@ jobs:
       - name: Упаковать (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
         run: |
-          $name = "fontlord-${{ github.ref_name }}-${{ matrix.label }}-${{ steps.target.outputs.arch }}"
+          $name = "fontlord-$TAG-${{ matrix.label }}-${{ steps.target.outputs.arch }}"
           $dir = "dist\$name"
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           Copy-Item "target\${{ steps.target.outputs.target }}\release\fontlord.exe" $dir
@@ -122,14 +155,32 @@ jobs:
           path: |
             *.tar.gz
             *.zip
+          if-no-files-found: error
 
   release:
     name: publish release
+    # Публикуем, даже если часть платформ не собралась: в текст релиза
+    # попадёт перечень того, что вошло в поставку.
+    if: ${{ !cancelled() }}
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - name: Определить тег
+        id: release
+        shell: bash
+        env:
+          DISPATCH_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            tag="$DISPATCH_TAG"
+          else
+            tag="${{ github.ref_name }}"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v4
         with:
+          ref: ${{ steps.release.outputs.tag }}
           fetch-depth: 0
 
       - uses: actions/download-artifact@v4
@@ -137,16 +188,78 @@ jobs:
           path: dist
           merge-multiple: true
 
-      # Текст релиза берётся из сообщения тега: его пишет автор релиза.
-      - name: Создать релиз на GitHub
+      # Текст релиза: сообщение аннотированного тега плюс состав поставки.
+      - name: Собрать текст релиза
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git fetch --force --tags
+
+          # Сообщение аннотированного тега — авторское описание релиза.
+          git tag -l --format='%(contents)' "$TAG" > tag-notes.md
+
+          echo "Собранные файлы:" >&2
+          ls -1 dist >&2
+
+          # Платформа определяется по имени файла: fontlord-<тег>-<платформа>.<архив>
+          included=""
+          for file in dist/*.tar.gz dist/*.zip; do
+            [ -e "$file" ] || continue
+            base=$(basename "$file")
+            platform="${base#fontlord-$TAG-}"
+            platform="${platform%.tar.gz}"
+            platform="${platform%.zip}"
+            included="$included $platform"
+          done
+
+          {
+            if [ -s tag-notes.md ]; then
+              cat tag-notes.md
+              echo
+            fi
+            echo "## Состав поставки"
+            echo
+            for platform in $included; do
+              echo "- $platform"
+            done
+
+            missing=""
+            for platform in linux-x86_64 windows-x86_64; do
+              case " $included " in
+                *" $platform "*) ;;
+                *) missing="$missing $platform" ;;
+              esac
+            done
+            case " $included " in
+              *" macos-"*) ;;
+              *) missing="$missing macos" ;;
+            esac
+            if [ -n "$missing" ]; then
+              echo
+              echo "## Не собрано"
+              echo
+              for platform in $missing; do
+                echo "- $platform"
+              done
+            fi
+          } > notes.md
+
+      - name: Опубликовать релиз
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ steps.release.outputs.tag }}
         run: |
-          git fetch --force --tags
-          git tag -l --format='%(contents)' "$TAG" > notes.md
-          if [ ! -s notes.md ]; then
-            gh release create "$TAG" dist/* --verify-tag --title "FontLord $TAG" --generate-notes
+          set -euo pipefail
+          if [ -z "$(ls -A dist)" ]; then
+            echo "Нет собранных артефактов: релиз не публикуется" >&2
+            exit 1
+          fi
+          # Повторный запуск не должен падать на уже существующем релизе:
+          # файлы догружаются с перезаписью.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --title "FontLord $TAG" --notes-file notes.md
           else
             gh release create "$TAG" dist/* --verify-tag --title "FontLord $TAG" --notes-file notes.md
           fi
