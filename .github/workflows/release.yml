@@ -92,6 +92,7 @@ jobs:
       # путях, поэтому указываем его явно.
       - name: Подготовить libclang (macOS)
         if: runner.os == 'macOS'
+        shell: bash
         run: |
           libclang=$(ls /Library/Developer/CommandLineTools/usr/lib/libclang.dylib 2>/dev/null || \
                      ls /usr/local/opt/llvm/lib/libclang.dylib 2>/dev/null || \
@@ -211,6 +212,7 @@ jobs:
 
       # Текст релиза: сообщение аннотированного тега плюс состав поставки.
       - name: Собрать текст релиза
+        shell: bash
         env:
           TAG: ${{ steps.release.outputs.tag }}
         run: |
@@ -267,6 +269,7 @@ jobs:
           } > notes.md
 
       - name: Опубликовать релиз
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.release.outputs.tag }}
