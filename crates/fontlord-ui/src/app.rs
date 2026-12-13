@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use gpui::prelude::*;
 use gpui::{
-    App, Context, CursorStyle, Entity, FocusHandle, InteractiveElement, IntoElement, MouseButton,
-    Render, SharedString, Window, div, px,
+    App, Context, CursorStyle, DefiniteLength, Entity, FocusHandle, InteractiveElement,
+    IntoElement, Length, MouseButton, Render, SharedString, Window, div, px,
 };
 
 use fluent_bundle::FluentArgs;
@@ -20,8 +20,8 @@ use crate::commands::{self, CommandOutcome};
 use crate::dock::{DockLayout, DockRegion, PanelId};
 use crate::l10n::Localizer;
 use crate::menu::{
-    Menu, MenuAction, MenuId, MenuSelectHandler, SubmenuHoverHandler, ToolId, build_menus,
-    render_dropdown, render_submenu,
+    MENU_DROPDOWN_WIDTH, Menu, MenuAction, MenuId, MenuSelectHandler, SUBMENU_WIDTH,
+    SubmenuHoverHandler, ToolId, build_menus, render_dropdown, render_submenu,
 };
 use crate::settings::AppSettings;
 use crate::state::AppState;
@@ -31,16 +31,10 @@ use crate::theme::Theme;
 const MENU_BAR_HEIGHT: f32 = 32.0;
 /// Высота полосы состояния в пикселях.
 const STATUS_BAR_HEIGHT: f32 = 28.0;
-/// Примерная ширина выпадающего списка меню в пикселях.
-const MENU_DROPDOWN_WIDTH: f32 = 220.0;
-/// Примерная ширина раскрытого подменю в пикселях.
-const SUBMENU_WIDTH: f32 = 200.0;
 /// Примерная высота строки меню в пикселях.
 const MENU_ITEM_HEIGHT: f32 = 26.0;
 /// Отступ между списком меню и его содержимым по вертикали.
 const MENU_LIST_PADDING: f32 = 4.0;
-/// Зазор между выпадающим списком и подменю.
-const MENU_GAP: f32 = 4.0;
 /// Запас при проверке попадания клика в выпадающий список.
 const MENU_HIT_TOLERANCE: f32 = 140.0;
 
@@ -573,12 +567,18 @@ impl RootView {
         let entity: Entity<Self> = cx.entity();
 
         let mut bar = div()
+            .id(SharedString::from("menu-bar"))
+            .debug_selector(|| "menu-bar".to_string())
             .flex()
             .flex_row()
             .items_center()
             .gap_1()
             .px_2()
             .py_1()
+            // Высота полосы фиксирована: выпадающий список открывается ровно
+            // под её нижней границей, без зазора, который курсор пересекал бы
+            // на пути к пункту меню.
+            .h(px(MENU_BAR_HEIGHT))
             .bg(theme.elevated)
             .border_b_1()
             .border_color(theme.border);
@@ -930,6 +930,9 @@ impl RootView {
             });
         });
 
+        // Правая граница выпадающего списка: подменю примыкает к ней вплотную.
+        let dropdown_right_edge = Length::Definite(DefiniteLength::Fraction(1.0));
+
         let mut layer = div()
             .debug_selector(|| "menu-layer".to_string())
             .absolute()
@@ -956,7 +959,10 @@ impl RootView {
                     .debug_selector(|| "submenu-layer".to_string())
                     .absolute()
                     .top(px(top))
-                    .left(px(MENU_DROPDOWN_WIDTH + MENU_GAP))
+                    // Подменю начинается ровно у правой границы выпадающего
+                    // списка: зазора между ними нет, поэтому курсор не
+                    // теряет меню на пути к пункту подменю.
+                    .left(dropdown_right_edge)
                     // Пока курсор над подменю, оно остаётся открытым.
                     .on_hover(move |hovered, _, cx| {
                         if *hovered {
@@ -1057,12 +1063,14 @@ impl RootView {
             return;
         }
         let anchor = self.menu_anchor.unwrap_or(0.0);
-        let rows = self
+        let Some(menu) = self
             .menus
             .iter()
             .find(|menu| Some(menu.id) == self.open_menu)
-            .map(|menu| menu.items.len() + menu.submenus.len())
-            .unwrap_or(0) as f32;
+        else {
+            return;
+        };
+        let rows = (menu.items.len() + menu.submenus.len()) as f32;
         let height = MENU_LIST_PADDING * 2.0 + rows * MENU_ITEM_HEIGHT;
         // Ширина списка оценивается с запасом: длинные подписи не должны
         // приводить к потере клика по пункту.
@@ -1070,9 +1078,20 @@ impl RootView {
             && x <= anchor + MENU_DROPDOWN_WIDTH + MENU_HIT_TOLERANCE
             && y >= MENU_BAR_HEIGHT
             && y <= MENU_BAR_HEIGHT + height;
-        let in_submenu = x >= anchor + MENU_DROPDOWN_WIDTH
-            && x <= anchor + MENU_DROPDOWN_WIDTH + MENU_GAP + SUBMENU_WIDTH
-            && y >= MENU_BAR_HEIGHT;
+        // Подменю занимает узкую полосу по высоте: клик ниже него не попадает
+        // в меню и должен закрывать его.
+        let in_submenu = self.open_submenu.is_some_and(|index| {
+            let Some(submenu) = menu.submenus.get(index) else {
+                return false;
+            };
+            let top = MENU_LIST_PADDING + (menu.items.len() + index) as f32 * MENU_ITEM_HEIGHT;
+            let submenu_height =
+                MENU_LIST_PADDING * 2.0 + submenu.items.len() as f32 * MENU_ITEM_HEIGHT;
+            x >= anchor + MENU_DROPDOWN_WIDTH
+                && x <= anchor + MENU_DROPDOWN_WIDTH + SUBMENU_WIDTH
+                && y >= MENU_BAR_HEIGHT + top
+                && y <= MENU_BAR_HEIGHT + top + submenu_height
+        });
         if !in_dropdown && !in_submenu {
             self.close_menu();
         }

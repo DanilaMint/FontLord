@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/fontlord", "crates/fontlord-core", "crates/fontlord-format", "crates/fontlord-ui"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.100"
 license = "LicenseRef-FontLord"

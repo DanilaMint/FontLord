@@ -2038,7 +2038,7 @@ dependencies = [
 
 [[package]]
 name = "fontlord"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "fontlord-core",
  "fontlord-format",
@@ -2048,7 +2048,7 @@ dependencies = [
 
 [[package]]
 name = "fontlord-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "criterion",
  "rayon",
@@ -2058,7 +2058,7 @@ dependencies = [
 
 [[package]]
 name = "fontlord-format"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "brotli",
@@ -2077,7 +2077,7 @@ dependencies = [
 
 [[package]]
 name = "fontlord-ui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "fluent-bundle",
  "fluent-langneg 0.14.2",

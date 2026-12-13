@@ -10,6 +10,12 @@ use gpui::{App, IntoElement, SharedString, div, px};
 use crate::l10n::Localizer;
 use crate::theme::Theme;
 
+/// Ширина выпадающего списка меню в пикселях.
+pub const MENU_DROPDOWN_WIDTH: f32 = 220.0;
+
+/// Ширина раскрытого подменю в пикселях.
+pub const SUBMENU_WIDTH: f32 = 200.0;
+
 /// Обработчик выбора пункта меню.
 pub type MenuSelectHandler = Rc<dyn Fn(MenuAction, &mut App)>;
 
@@ -405,9 +411,11 @@ pub fn build_menus(localizer: &Localizer) -> Vec<Menu> {
     ]
 }
 
-/// Обработчик наведения на пункт с вложенным списком.
+/// Обработчик открытия пункта с вложенным списком.
 ///
-/// `None` — курсор ушёл с пункта, вложенный список нужно закрыть.
+/// `Some(index)` — открыть подменю с таким индексом, `None` — закрыть
+/// открытое подменю. Уход курсора с пункта подменю подменю не закрывает:
+/// список остаётся открытым, пока не кликнут мышью.
 pub type SubmenuHoverHandler = Rc<dyn Fn(Option<usize>, &mut App)>;
 
 /// Отрисовка выпадающего списка меню.
@@ -422,9 +430,11 @@ pub fn render_dropdown(
     on_submenu_hover: SubmenuHoverHandler,
 ) -> impl IntoElement {
     let mut list = div()
+        .id(SharedString::from("menu-dropdown"))
+        .debug_selector(|| "menu-dropdown".to_string())
         .flex()
         .flex_col()
-        .min_w(px(220.0))
+        .min_w(px(MENU_DROPDOWN_WIDTH))
         .py_1()
         .rounded_md()
         .shadow_md()
@@ -433,15 +443,7 @@ pub fn render_dropdown(
         .border_color(theme.border);
 
     for (index, item) in menu.items.iter().enumerate() {
-        list = list.child(render_item(
-            menu,
-            index,
-            item,
-            theme,
-            &on_select,
-            &on_submenu_hover,
-            None,
-        ));
+        list = list.child(render_item(menu, index, item, theme, &on_select));
     }
 
     for (index, submenu) in menu.submenus.iter().enumerate() {
@@ -450,7 +452,6 @@ pub fn render_dropdown(
             index,
             submenu,
             theme,
-            &on_select,
             &on_submenu_hover,
         ));
     }
@@ -465,14 +466,11 @@ fn render_item(
     item: &MenuItem,
     theme: &Theme,
     on_select: &MenuSelectHandler,
-    on_submenu_hover: &SubmenuHoverHandler,
-    submenu_index: Option<usize>,
 ) -> impl IntoElement {
     let action = item.action;
     let label = item.label.clone();
     let shortcut = item.shortcut.clone();
     let handler = on_select.clone();
-    let hover_handler = on_submenu_hover.clone();
     let selector = format!("menu-item-{}-{index}", menu_index(menu.id));
 
     div()
@@ -490,16 +488,8 @@ fn render_item(
         .cursor_pointer()
         .hover(|style| style.bg(theme.elevated))
         .on_click(move |_, _, cx| handler(action, cx))
-        .on_hover(move |hovered, _, cx| {
-            match submenu_index {
-                // Пункт с подменю: наведение открывает подменю, уход — закрывает.
-                Some(index) => {
-                    hover_handler(if *hovered { Some(index) } else { None }, cx);
-                }
-                // Обычный пункт: наведение закрывает открытое подменю.
-                None => hover_handler(None, cx),
-            }
-        })
+        // Обычный пункт не закрывает раскрытое подменю: список живёт до
+        // клика мышью.
         .child(label)
         .child(
             div()
@@ -515,11 +505,11 @@ fn render_submenu_entry(
     index: usize,
     submenu: &MenuSubmenu,
     theme: &Theme,
-    _on_select: &MenuSelectHandler,
     on_submenu_hover: &SubmenuHoverHandler,
 ) -> impl IntoElement {
     let label = submenu.label.clone();
     let hover_handler = on_submenu_hover.clone();
+    let click_handler = on_submenu_hover.clone();
     let selector = format!("menu-submenu-{}-{index}", menu_index(menu.id));
 
     div()
@@ -536,8 +526,17 @@ fn render_submenu_entry(
         .text_color(theme.text)
         .cursor_pointer()
         .hover(|style| style.bg(theme.elevated))
+        // Наведение открывает подменю, но не закрывает его: иначе курсор,
+        // переходящий от пункта к подменю, терял бы раскрытый список.
         .on_hover(move |hovered, _, cx| {
-            hover_handler(if *hovered { Some(index) } else { None }, cx);
+            if *hovered {
+                hover_handler(Some(index), cx);
+            }
+        })
+        // Клик оставляет подменю открытым: список закрывается только кликом
+        // мыши в стороне от меню.
+        .on_click(move |_, _, cx| {
+            click_handler(Some(index), cx);
         })
         .child(label)
         .child(div().text_sm().text_color(theme.text_muted).child("▶"))
@@ -550,9 +549,11 @@ pub fn render_submenu(
     on_select: MenuSelectHandler,
 ) -> impl IntoElement {
     let mut list = div()
+        .id(SharedString::from("submenu-list"))
+        .debug_selector(|| "submenu-list".to_string())
         .flex()
         .flex_col()
-        .min_w(px(200.0))
+        .min_w(px(SUBMENU_WIDTH))
         .py_1()
         .rounded_md()
         .shadow_md()
